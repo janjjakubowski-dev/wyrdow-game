@@ -234,9 +234,11 @@ class GameScene extends Phaser.Scene {
         });
         this.handGlowLevel = Math.min(5, gameState.knotsPlaced || 0);
         if (gameState.knotsPlaced < 5) {
-          this.showThreadKnotHUD();
-          // Hide icons for knots already placed
-          for (let i = 0; i < (gameState.knotsPlaced || 0); i++) this.removeThreadKnotFromHUD();
+          this.showThreadKnotHUD(5 - (gameState.knotsPlaced || 0));
+        } else if (!gameState.questComplete && !gameState.codexFragmentCollected) {
+          // The game was closed during the last vision: every knot is tied
+          // but the roads never straightened. Finish the moment now.
+          this.time.delayedCall(2500, () => this.finishCrossroads());
         }
       } catch (e) {}
     }

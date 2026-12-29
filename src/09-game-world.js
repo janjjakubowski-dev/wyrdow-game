@@ -1634,34 +1634,41 @@ Object.assign(GameScene.prototype, {
       }
     }
 
-    // Soft warm radial firelight from the idol — radius bumped 40%,
-    // brightness boosted so the idol pulls the eye immediately.
-    const ix = (this.idolScreenX != null) ? this.idolScreenX : cx;
-    const iy = (this.idolScreenY != null) ? this.idolScreenY : cy;
-    const warm = this.add.graphics();
-    warm.setDepth(998).setScrollFactor(0);
-    const warmRings = [
-      { col: 0xffcc66, a: 0.10,  rw: w * 0.42, rh: h * 0.42 },
-      { col: 0xffaa44, a: 0.08,  rw: w * 0.63, rh: h * 0.59 },
-      { col: 0xff9933, a: 0.05,  rw: w * 0.84, rh: h * 0.77 },
-    ];
-    warmRings.forEach(r => {
-      warm.fillStyle(r.col, r.a);
-      warm.fillEllipse(ix, iy, r.rw, r.rh);
-    });
-
-    // Light vignette — pushes the corners 20% darker without
-    // touching the warm idol bloom.
-    const fog = this.add.graphics();
-    fog.setDepth(999); fog.setScrollFactor(0);
-    const rings = 14;
-    for (let i = rings; i >= 1; i--) {
-      const t = i / rings;
-      const rw = w * (0.5 + t * 0.7);
-      const rh = h * (0.5 + t * 0.7);
-      fog.fillStyle(0x0a0a14, (t * t * 0.6) / rings);
-      fog.fillEllipse(ix, iy, rw, rh);
+    // Warm firelight around the idol. It belongs to the PLACE: it sits in
+    // the world and scrolls away with it. (It was fixed to the window, so
+    // the "idol's glow" followed the player around the whole village.)
+    if (this.town && this.town.id === 'wyrdow' && this.idolScreenX != null) {
+      this._makeRadialTexture('warm_grad', [
+        [0, 'rgba(255,206,110,0.30)'], [0.35, 'rgba(255,176,76,0.17)'],
+        [0.7, 'rgba(255,150,50,0.06)'], [1, 'rgba(255,150,50,0)'],
+      ]);
+      this.add.image(this.idolScreenX, this.idolScreenY - 6, 'warm_grad')
+        .setDisplaySize(TILE_W * 9, TILE_W * 5.2)
+        .setBlendMode(Phaser.BlendModes.ADD).setDepth(990);
     }
+
+    // Light vignette — clear in the middle, corners ~20% darker. Fixed to
+    // the window, because it is the frame and not the place. (The old one
+    // stacked its dark rings in the centre and left the corners bright.)
+    this._makeRadialTexture('vignette_grad', [
+      [0, 'rgba(8,8,18,0)'], [0.62, 'rgba(8,8,18,0)'],
+      [0.85, 'rgba(8,8,18,0.14)'], [1, 'rgba(8,8,18,0.32)'],
+    ]);
+    this._vignette = this.add.image(cx, cy, 'vignette_grad')
+      .setDisplaySize(w * 1.42, h * 1.42).setScrollFactor(0).setDepth(999);
+  },
+  // A smooth circular gradient, drawn once and stretched where needed —
+  // stacked ellipses showed as hard rings.
+  _makeRadialTexture(key, stops) {
+    if (this.textures.exists(key)) return;
+    const size = 512;
+    const cnv = this.textures.createCanvas(key, size, size);
+    const ctx = cnv.getContext();
+    const grd = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    stops.forEach(([at, col]) => grd.addColorStop(at, col));
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, size, size);
+    cnv.refresh();
   },
   // ── DEPTH SORTING ─────────────────────────────────────────────────
   sortObjects() {
@@ -1688,20 +1695,46 @@ Object.assign(GameScene.prototype, {
       this.tweens.add({ targets: this._noonOverlay, alpha: 0, duration: 2000 });
     }
   },
+  // ── STAGING — turn the camera toward the story ────────────────────
+  // focus: { x, y } in world pixels, or { follow: sprite, dy }.
+  // Optional zoom multiplies the normal gameplay zoom (never below 1,
+  // which would show the edges of the sky). While a focus is set the
+  // traveller stands still, so nobody walks off during a scene.
+  focusCamera(focus) { this._camFocus = focus; },
+  releaseCamera() { this._camFocus = null; },
+  _cartToWorld(cx, cy) {
+    const iso = cartToIso(cx, cy);
+    return { x: iso.x + this.worldOffset.x, y: iso.y + this.worldOffset.y };
+  },
   updateCamera() {
     const cam = this.cameras.main;
+    // Same glide at any frame rate (1 = one frame at 60 fps)
+    const dt = Phaser.Math.Clamp(this.game.loop.delta / 16.667, 0.2, 6);
+    const ease = (k) => 1 - Math.pow(1 - k, dt);
+    const focus = this._camFocus;
+    if (focus) {
+      const base = Phaser.Math.Clamp(cam.width / (15.5 * TILE_W), 1.3, 2.1);
+      cam.zoom += (Math.max(1, base * (focus.zoom || 1)) - cam.zoom) * ease(0.03);
+      const s = focus.follow;
+      if (s && !s.scene) { this._camFocus = null; return; } // sprite is gone
+      const fx = s ? s.x : focus.x;
+      const fy = (s ? s.y : focus.y) + (focus.dy || 0);
+      cam.scrollX += (fx - cam.width / 2 - cam.scrollX) * ease(0.045);
+      cam.scrollY += (fy - cam.height / 2 - cam.scrollY) * ease(0.045);
+      return;
+    }
     // Gameplay zoom: frame ~15 tiles across, whatever the window size —
     // the whole village visible at once killed all sense of discovery.
     // Cutscenes may drive zoom themselves; don't fight them.
     if (!this._cutsceneActive && !this.visionActive) {
       const targetZoom = Phaser.Math.Clamp(cam.width / (15.5 * TILE_W), 1.3, 2.1);
-      cam.zoom += (targetZoom - cam.zoom) * 0.06;
+      cam.zoom += (targetZoom - cam.zoom) * ease(0.06);
     }
     const iso = cartToIso(this.playerCartX, this.playerCartY);
     const targetX = iso.x + this.worldOffset.x - cam.width / 2;
     const targetY = iso.y + this.worldOffset.y - cam.height / 2;
-    cam.scrollX += (targetX - cam.scrollX) * 0.08;
-    cam.scrollY += (targetY - cam.scrollY) * 0.08;
+    cam.scrollX += (targetX - cam.scrollX) * ease(0.08);
+    cam.scrollY += (targetY - cam.scrollY) * ease(0.08);
   },
   // ── UI CAMERA ──────────────────────────────────────────────────────
   // The gameplay camera zooms (1.3-2.1 outside, 2.1 in interiors), which
@@ -1740,6 +1773,10 @@ Object.assign(GameScene.prototype, {
     if (this._uiResizeHandler) this.scale.off('resize', this._uiResizeHandler);
     this._uiResizeHandler = (size) => {
       if (this._uiCam) this._uiCam.setSize(size.width, size.height);
+      if (this._vignette && this._vignette.scene) {
+        this._vignette.setPosition(size.width / 2, size.height / 2)
+          .setDisplaySize(size.width * 1.42, size.height * 1.42);
+      }
     };
     this.scale.on('resize', this._uiResizeHandler);
     // Classify everything already on the display list
@@ -1827,7 +1864,9 @@ Object.assign(GameScene.prototype, {
     const scale = clearR / 113; // texture clear-radius ≈ 113px
     this._veilImg.setVisible(true).setPosition(wx, wy).setScale(scale).setAlpha(maxA);
     // Solid dark beyond the gradient's edge out to the camera's world view
-    const rOut = 256 * scale - 2;
+    // Exactly at the gradient's edge: a 2px overlap here drew two thin
+    // dark lines down the sides of the screen
+    const rOut = 256 * scale;
     const wv = cam.worldView;
     const pad = 40;
     g.fillStyle(0x060610, maxA);

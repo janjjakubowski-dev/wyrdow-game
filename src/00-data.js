@@ -1477,6 +1477,22 @@ function loadGame() {
     try {
       MARKERS.forEach(m => { m.placed = (gameState.markersFound || []).includes(m.id); });
     } catch (e) {}
+    // Repair: older saves could count a knot without recording where it was
+    // tied (written mid-knot). Trust the places, not the count — the lost
+    // knot can simply be tied again.
+    if (!gameState.questComplete && !gameState.codexFragmentCollected
+      && Array.isArray(gameState.markersFound)
+      && (gameState.knotsPlaced || 0) !== gameState.markersFound.length) {
+      gameState.knotsPlaced = gameState.markersFound.length;
+    }
+    // Repair: leaving during a vision used to lose its journal page
+    MARKERS.forEach((m, i) => {
+      const id = 'vision_' + (i + 1);
+      if (m.placed && !gameState.journal.entries.includes(id)) {
+        gameState.journal.entries.push(id);
+        gameState.journal.unread.push(id);
+      }
+    });
     // Repair: a save taken mid-Brel-scene has brelSceneFired=true but the
     // ending never finished (act1Complete unset) — let it re-fire so the
     // Act 1 ending isn't permanently lost
@@ -2168,6 +2184,23 @@ class AmbientAudio {
     } catch (e) { /* Audio not supported — fail silently */ }
   }
 
+  // Drone, crickets and wind all pass through this one tap, so a scene
+  // can hush the whole village at once and bring it back
+  _villageBus() {
+    if (!this._bus) {
+      this._bus = this.ctx.createGain();
+      this._bus.connect(this.ctx.destination);
+    }
+    return this._bus;
+  }
+  setVillageLevel(level, seconds = 1) {
+    if (!this.ctx) return;
+    const g = this._villageBus().gain, now = this.ctx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(level, now + seconds);
+  }
+
   // Low continuous drone — eerie village atmosphere
   playDrone() {
     if (!this.ctx) return;
@@ -2177,7 +2210,7 @@ class AmbientAudio {
     osc.frequency.value = 55; // low A
     gain.gain.value = 0.03;
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this._villageBus());
     osc.start();
 
     // Second harmonic for richness
@@ -2187,7 +2220,7 @@ class AmbientAudio {
     osc2.frequency.value = 82.5;
     gain2.gain.value = 0.015;
     osc2.connect(gain2);
-    gain2.connect(this.ctx.destination);
+    gain2.connect(this._villageBus());
     osc2.start();
   }
 
@@ -2204,7 +2237,7 @@ class AmbientAudio {
       gain.gain.linearRampToValueAtTime(0.02 + Math.random() * 0.015, this.ctx.currentTime + 0.02);
       gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.08);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this._villageBus());
       osc.start();
       osc.stop(this.ctx.currentTime + 0.1);
     };
@@ -2235,7 +2268,7 @@ class AmbientAudio {
       gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 2.5);
       source.connect(filter);
       filter.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this._villageBus());
       source.start();
       source.stop(this.ctx.currentTime + 3);
     };

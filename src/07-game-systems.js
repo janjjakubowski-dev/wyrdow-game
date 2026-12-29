@@ -31,13 +31,14 @@ Object.assign(GameScene.prototype, {
       this.knotHudIcons.push({ g, baseAlpha: 1, phase: i * 0.6 });
     }
   },
-  showThreadKnotHUD() {
+  showThreadKnotHUD(remaining = 5) {
     if (!this.knotHudIcons) return;
-    this.knotHudIcons.forEach(k => { k.g.setVisible(true); k.g.setAlpha(0); });
-    this.tweens.add({
-      targets: this.knotHudIcons.map(k => k.g),
-      alpha: 1, duration: 900,
-    });
+    // Icon 0 is the rightmost; knots leave from the left end, so the
+    // first `remaining` icons are the ones still in the player's hand
+    const left = this.knotHudIcons.slice(0, Phaser.Math.Clamp(remaining, 0, 5));
+    if (!left.length) return;
+    left.forEach(k => { k.g.setVisible(true); k.g.setAlpha(0); });
+    this.tweens.add({ targets: left.map(k => k.g), alpha: 1, duration: 900 });
   },
   removeThreadKnotFromHUD() {
     if (!this.knotHudIcons) return;
@@ -58,6 +59,13 @@ Object.assign(GameScene.prototype, {
     // knock session is open — you cannot walk and answer the hill
     if (this._paused || this._pauseLayer || this._knock
       || this._domovoiSelectorOpen || this._regencyDocOpen) return;
+    // A staged scene holds the camera: the traveller stops and watches
+    if (this._camFocus) {
+      this.isWalking = false;
+      this.walkBob *= 0.9;
+      this.drawPlayerFrame(this.walkBob, this.playerFacing);
+      return;
+    }
     let dx = 0, dy = 0;
     if (this.cursors.up.isDown)    { dx -= 1; dy -= 1; }
     if (this.cursors.down.isDown)  { dx += 1; dy += 1; }
@@ -310,6 +318,13 @@ Object.assign(GameScene.prototype, {
   // ── NPC INTERACTION (state-aware) ──────────────────────────────────
   // Selects the correct dialogue branch based on gameState,
   // then fires a callback when the conversation ends to update state.
+  // True while an untied quest marker is close enough to press E on.
+  // Every NPC prompt asks this first, so the prompt and the key agree.
+  _markerInReach() {
+    return gameState.knotsGiven && gameState.knotsPlaced < 5
+      && MARKERS.some(mk => !mk.placed
+        && Math.hypot(this.playerCartX - mk.x, this.playerCartY - mk.y) <= 2.0);
+  },
   handleInteraction() {
     // No world interactions while an overlay, cutscene, or pause owns the
     // input — E presses were opening NPC dialogue UNDER the pause menu
@@ -404,9 +419,7 @@ Object.assign(GameScene.prototype, {
 
     // An unplaced quest marker in reach outranks small talk — the knot
     // "Behind Baba's House" sits 1.3 tiles from Baba herself
-    const markerInReach = gameState.knotsGiven && gameState.knotsPlaced < 5
-      && MARKERS.some(mk => !mk.placed
-        && Math.hypot(this.playerCartX - mk.x, this.playerCartY - mk.y) <= 2.0);
+    const markerInReach = this._markerInReach();
     if (babaDist <= BABA.interactRadius && !markerInReach
       && this.babaSprite && this.babaSprite.visible) {
       // (after dusk she's indoors — enter the house to find her)

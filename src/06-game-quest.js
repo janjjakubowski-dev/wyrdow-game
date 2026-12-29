@@ -192,8 +192,11 @@ Object.assign(GameScene.prototype, {
           MARKERS[i].placed = true;
           gameState.knotsPlaced++;
           try { sfx.play('thread_knot'); } catch (e) {}
-          try { saveGame(); } catch (e) {}
+          // Record WHICH knot before saving. The other order wrote a save
+          // that knew a knot was tied but not where, if the player left
+          // during the vision
           gameState.markersFound.push(MARKERS[i].id);
+          try { saveGame(); } catch (e) {}
           if (typeof music !== 'undefined') music.onKnotPlaced(gameState.knotsPlaced);
           this.removeThreadKnotFromHUD();
           // 1.5s thread-tying animation, then vision
@@ -428,18 +431,24 @@ Object.assign(GameScene.prototype, {
 
         // After all 5 visions — straighten roads, then Południca
         if (gameState.knotsPlaced >= 5) {
-          setTimeout(() => {
-            scene.straightenRoads();
-            setTimeout(() => {
-              gameState.questComplete = true;
-              try { sfx.play('quest_complete'); } catch (e) {}
-              try { addJournalEntry('ritual_roads'); } catch (e) {}
-              scene.triggerPoludnica();
-            }, 2200);
-          }, 1500);
+          setTimeout(() => scene.finishCrossroads(), 1500);
         }
       }, 1600);
     }, v.duration);
+  },
+  // ── ALL FIVE KNOTS TIED — roads settle, then Południca ───────────
+  // Runs after the fifth vision, or on Continue if the game was closed
+  // during it (then questComplete is still false in the save).
+  finishCrossroads() {
+    if (gameState.questComplete) return;
+    this.straightenRoads();
+    setTimeout(() => {
+      if (gameState.questComplete) return;
+      gameState.questComplete = true;
+      try { sfx.play('quest_complete'); } catch (e) {}
+      try { addJournalEntry('ritual_roads'); } catch (e) {}
+      this.triggerPoludnica();
+    }, 2200);
   },
   // ── ROADS STRAIGHTEN ANIMATION ────────────────────────────────────
   // After all 5 knots are placed, the road tiles visibly shift 3–4 px
@@ -613,91 +622,51 @@ Object.assign(GameScene.prototype, {
     // Cutscene lock — blocks pause/journal/observation/interactions so
     // her single 13s appearance can't be hidden behind an overlay
     this._cutsceneActive = true;
-    this.time.delayedCall(16000, () => { this._cutsceneActive = false; });
+    this.time.delayedCall(13500, () => { this._cutsceneActive = false; });
+    // She appears at the idol, wherever the last knot was tied — so the
+    // camera goes to her, and comes home once she has dissolved
+    this.focusCamera({ x: this.idolScreenX, y: this.idolScreenY, dy: -18, zoom: 1.4 });
+    this.time.delayedCall(12000, () => this.releaseCamera());
     const cam = this.cameras.main;
     const w = cam.width, h = cam.height;
     // Południca's theme — single play, ducks all music to ~10%.
     // When it ends, awakening theme Play 2 follows automatically.
     if (typeof music !== 'undefined') {
-      music.playPoludnica(() => music.playAwakening(0.50));
+      music.playPoludnica(() => music.playAwakeningPhrase(0.50));
     }
 
     // ── Phase 1: Golden noon light floods the scene ─────────────
+    // Painted into the world, behind her: the village bleaches in the heat
+    // and she does not
     const noonOverlay = this.add.graphics();
-    noonOverlay.setDepth(1100); noonOverlay.setScrollFactor(0);
-    noonOverlay.fillStyle(0xddcc88, 0.35);
-    noonOverlay.fillRect(0, 0, w, h);
+    noonOverlay.setDepth(1040);
+    noonOverlay.fillStyle(0xd8bf74, 0.42);
+    noonOverlay.fillRect(this.idolScreenX - 3000, this.idolScreenY - 2000, 6000, 4000);
     noonOverlay.setAlpha(0);
     this.tweens.add({ targets: noonOverlay, alpha: 1, duration: 2000 });
 
     // ── Phase 2: All ambient sound stops ────────────────────────
-    // (We lower the master gain if audio is running)
-    let masterGain = null;
-    if (ambientAudio.ctx) {
-      masterGain = ambientAudio.ctx.createGain();
-      masterGain.gain.setValueAtTime(1, ambientAudio.ctx.currentTime);
-      masterGain.gain.linearRampToValueAtTime(0, ambientAudio.ctx.currentTime + 2);
-    }
+    // Midday silence is sacred: drone, crickets and wind all hush
+    ambientAudio.setVillageLevel(0, 2);
 
     // ── Phase 3: Południca appears at the idol (3s in) ──────────
     const scene = this;
     setTimeout(() => {
-      const iso = cartToIso(CENTER - 0.5, CENTER - 0.5);
-      const px = iso.x + this.worldOffset.x;
-      const py = iso.y + this.worldOffset.y;
-
-      // Draw the noonwraith — tall, pale, white linen
-      const polud = this.add.graphics();
-      polud.setDepth(1050);
-
-      // Tall pale figure
-      // Flowing white linen dress
-      polud.fillStyle(0xeeeedd, 0.7);
-      polud.fillRect(px - 8, py - 70, 16, 55);
-      // Dress flows wider at bottom
-      polud.fillTriangle(px - 8, py - 15, px + 8, py - 15, px - 14, py - 5);
-      polud.fillTriangle(px - 8, py - 15, px + 8, py - 15, px + 14, py - 5);
-      // Head — pale, featureless
-      polud.fillStyle(0xeeeedd, 0.8);
-      polud.fillCircle(px, py - 76, 8);
-      // Hair — pale wheat, long
-      polud.fillStyle(0xccbb88, 0.5);
-      polud.fillRect(px - 7, py - 82, 14, 10);
-      polud.lineStyle(1, 0xccbb88, 0.3);
-      polud.beginPath(); polud.moveTo(px - 6, py - 72); polud.lineTo(px - 8, py - 50); polud.strokePath();
-      polud.beginPath(); polud.moveTo(px + 6, py - 72); polud.lineTo(px + 8, py - 50); polud.strokePath();
-      // Eyes — just two faint dots
-      polud.fillStyle(0xddddcc, 0.9);
-      polud.fillCircle(px - 3, py - 77, 1);
-      polud.fillCircle(px + 3, py - 77, 1);
-      // Linen moves without wind
-      polud.lineStyle(1, 0xddddcc, 0.3);
-      polud.beginPath(); polud.moveTo(px - 12, py - 8); polud.lineTo(px - 16, py - 2); polud.strokePath();
-      polud.beginPath(); polud.moveTo(px + 12, py - 8); polud.lineTo(px + 16, py - 2); polud.strokePath();
-
-      // Strong noon glow around her
-      const polGlow = this.add.graphics();
-      polGlow.setDepth(1049);
-      polGlow.fillStyle(0xddcc88, 0.15);
-      polGlow.fillCircle(px, py - 40, 50);
-      polGlow.fillStyle(0xffeedd, 0.08);
-      polGlow.fillCircle(px, py - 40, 80);
-
+      // She stands on the road just in front of the idol, facing us
+      const spot = this._cartToWorld(CENTER + 0.25, CENTER + 0.25);
+      const her = this._makePoludnica(spot.x, spot.y + 4);
+      const polud = her.root, polGlow = her.glow;
       polud.setAlpha(0);
       polGlow.setAlpha(0);
 
       // Fade in
       this.tweens.add({ targets: [polud, polGlow], alpha: 1, duration: 2000 });
 
-      // ── Phase 4: She nods once (at 6s) ──────────────────────
+      // ── Phase 4: She nods once (at 6s) — only her head moves ─────
       setTimeout(() => {
-        // Subtle nod — move head down then up
         scene.tweens.add({
-          targets: polud,
-          y: polud.y + 4,
-          duration: 600,
-          ease: 'Sine.easeInOut',
-          yoyo: true,
+          targets: her.head, y: her.head.y + 3, duration: 700,
+          ease: 'Sine.easeInOut', yoyo: true, hold: 350,
         });
       }, 3000);
 
@@ -708,7 +677,7 @@ Object.assign(GameScene.prototype, {
           alpha: 0,
           duration: 3000,
           ease: 'Sine.easeIn',
-          onComplete: () => { polud.destroy(); polGlow.destroy(); }
+          onComplete: () => { her.stop(); polud.destroy(); polGlow.destroy(); }
         });
       }, 5000);
 
@@ -722,10 +691,8 @@ Object.assign(GameScene.prototype, {
           onComplete: () => noonOverlay.destroy(),
         });
 
-        // Restore ambient audio
-        if (masterGain && ambientAudio.ctx) {
-          masterGain.gain.linearRampToValueAtTime(1, ambientAudio.ctx.currentTime + 3);
-        }
+        // The village breathes again
+        ambientAudio.setVillageLevel(1, 3);
 
         // Baba's copper bells chime on their own
         scene.babaBellSwing = 8;
@@ -752,6 +719,89 @@ Object.assign(GameScene.prototype, {
     // The new closing scene is triggered by checkBrelTrigger() once the
     // player picks up the Codex AND moves within 3 tiles of the southern
     // exit road. See triggerWellnessOfficer() for the orchestrated scene.
+  },
+  // Her figure: white linen, wheat hair, a wreath of ears and poppies, and
+  // a sickle held low. Half again as tall as anyone in the village, no
+  // shadow, and a face with nothing written on it. Head and body are
+  // separate pictures so that she can nod.
+  _makePoludnica(x, y) {
+    const make = (key, w, h, draw) => {
+      if (this.textures.exists(key)) return key;
+      const t = this.textures.createCanvas(key, w, h), c = t.getContext();
+      draw((col, px, py, pw = 1, ph = 1) => { c.fillStyle = col; c.fillRect(px, py, pw, ph); });
+      t.refresh(); t.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      return key;
+    };
+    make('poludnica_body', 48, 66, (p) => {
+      const L = '#fbf6e6', M = '#e9dfc4', D = '#c9b88e', R = '#b0342a', K = '#8a2620';
+      // long skirt, widening to a hem that never quite meets the ground
+      for (let j = 0; j < 42; j++) {
+        const half = Math.round(5 + j * 0.22 + (j > 34 ? (j - 34) * 0.35 : 0));
+        p(M, 24 - half, 22 + j, half * 2, 1);
+        p(L, 24 - half + 2, 22 + j, Math.max(2, Math.round(half * 0.9)), 1);
+        p(D, 24 + half - 2, 22 + j, 2, 1);
+        if (j > 5) { p(D, 24 - Math.round(half * 0.35), 22 + j); p(D, 24 + Math.round(half * 0.45), 22 + j); }
+      }
+      for (let i = -14; i <= 14; i++) if (((i % 4) + 4) % 4 < 2) p(R, 24 + i, 57);   // embroidered hem
+      p(K, 11, 59, 27, 1);
+      for (let i = -16; i <= 16; i += 3) p(L, 24 + i, 64, 2, 1 + (i & 1));           // the hem frays into light
+      // bodice, sash
+      p(M, 18, 4, 12, 18); p(L, 19, 4, 7, 18); p(D, 28, 6, 2, 16);
+      p(R, 23, 6, 2, 9); p(K, 22, 8); p(K, 25, 10); p(K, 22, 12);
+      p(R, 18, 20, 12, 2); p(R, 20, 22, 2, 12); p(K, 20, 33, 2, 2); p(R, 17, 22, 1, 7);
+      // sleeves: her right arm hangs, the left holds the sickle
+      for (let j = 0; j < 20; j++) {
+        p(M, 14 - Math.round(j * 0.12), 5 + j, 5, 1); p(L, 14 - Math.round(j * 0.12), 5 + j, 2, 1);
+        p(M, 29 + Math.round(j * 0.12), 5 + j, 5, 1); p(D, 33 + Math.round(j * 0.12), 5 + j, 1, 1);
+      }
+      p(R, 11, 24, 6, 1); p(R, 31, 24, 6, 1);
+      p('#efe0c6', 12, 25, 3, 4); p('#efe0c6', 33, 25, 3, 4);
+      // sickle: dark handle, bright crescent curling down
+      p('#4a3020', 34, 27, 2, 6);
+      [[36, 33], [38, 34], [40, 36], [41, 38], [42, 41], [41, 44], [40, 46], [38, 48]].forEach(([a, b]) => p('#8f8a80', a, b, 2, 3));
+      [[36, 33], [38, 34], [40, 36], [41, 38], [42, 41]].forEach(([a, b]) => p('#fffbe8', a, b, 1, 2));
+      // hair falling over the shoulders, down to the waist
+      for (let j = 0; j < 25; j++) {
+        p('#d9b866', 17 - (j > 14 ? 1 : 0), 1 + j, 3, 1); p('#b8923f', 19, 1 + j);
+        p('#d9b866', 28 + (j > 14 ? 1 : 0), 1 + j, 3, 1); p('#b8923f', 28, 1 + j);
+      }
+    });
+    make('poludnica_head', 28, 28, (p) => {
+      p('#b8923f', 7, 8, 14, 16); p('#d9b866', 7, 8, 3, 16); p('#d9b866', 18, 8, 3, 16);  // hair
+      p('#f6ead2', 9, 9, 10, 12); p('#f6ead2', 10, 21, 8, 1); p('#fffaf0', 10, 10, 5, 9); // face
+      p('#dcc9a4', 17, 11, 2, 9); p('#e4d2ae', 12, 23, 4, 3);
+      p('#a89468', 10, 14, 3, 1); p('#a89468', 15, 14, 3, 1);                             // closed eyes
+      p('#8a7448', 11, 15, 1, 1); p('#8a7448', 16, 15, 1, 1);
+      p('#c08a72', 13, 19, 2, 1);
+      for (let i = 0; i < 16; i++) p(i % 3 ? '#c79a3e' : '#ecc865', 6 + i, 7 - (i % 2), 1, 3); // wheat wreath
+      [[4, 5], [6, 3], [9, 1], [18, 1], [21, 3], [23, 5]].forEach(([a, b]) => { p('#ecc865', a, b, 1, 4); p('#b8842c', a + 1, b + 1, 1, 3); });
+      [[7, 6], [13, 4], [19, 6]].forEach(([a, b]) => {                                     // three poppies
+        p('#c8342a', a - 1, b, 4, 3); p('#e2503c', a, b - 1, 2, 2); p('#1a1010', a, b + 1, 2, 1);
+      });
+    });
+    const S = 1.18;
+    const figure = (alpha, tint) => {
+      const body = this.add.image(0, 0, 'poludnica_body').setOrigin(0.5, 1).setScale(S);
+      const head = this.add.image(0, -61 * S, 'poludnica_head').setOrigin(0.5, 25 / 28).setScale(S);
+      const c = this.add.container(0, 0, [body, head]).setAlpha(alpha);
+      if (tint) { body.setTintFill(tint); head.setTintFill(tint); }
+      c.head = head;
+      return c;
+    };
+    // Two pale echoes sway behind her: air shaking over hot ground
+    const echoA = figure(0.16, 0xfff2c4), echoB = figure(0.16, 0xfff2c4), main = figure(0.96);
+    const root = this.add.container(x, y, [echoA, echoB, main]).setDepth(1050);
+    this._makeRadialTexture('noon_grad', [
+      [0, 'rgba(255,246,206,0.7)'], [0.4, 'rgba(255,226,150,0.26)'], [1, 'rgba(255,214,130,0)'],
+    ]);
+    const glow = this.add.image(x, y - 44, 'noon_grad').setDisplaySize(210, 230).setDepth(1049).setBlendMode(Phaser.BlendModes.ADD);
+    const sway = this.time.addEvent({ delay: 33, loop: true, callback: () => {
+      const t = this.time.now;
+      echoA.setPosition(Math.sin(t * 0.0031) * 4, Math.sin(t * 0.0017) * 1.5);
+      echoB.setPosition(-Math.sin(t * 0.0027 + 1) * 4, Math.cos(t * 0.0021) * 1.5);
+      main.y = Math.sin(t * 0.0012) * 1.2 - 2;       // she does not quite stand
+    } });
+    return { root, glow, head: main.head, stop: () => sway.remove() };
   },
   // ══════════════════════════════════════════════════════════════════
   //  PROXIMITY TRIGGER — fires the closing scene once the player picks
@@ -784,47 +834,63 @@ Object.assign(GameScene.prototype, {
     this._brelMode = mode;
     this._brelDoorsKnocked = 0;
 
-    // Audio duck — village ambient drops to ~20% over 5s
-    if (typeof masterGain !== 'undefined' && masterGain && ambientAudio.ctx) {
-      try {
-        masterGain.gain.linearRampToValueAtTime(0.2, ambientAudio.ctx.currentTime + 5);
-      } catch (e) {}
-    }
+    // Every tune sinks under the scene (see MusicManager.beginOfficerScene)
+    if (typeof music !== 'undefined') music.beginOfficerScene();
     // Cold piano drone underneath at low volume — Brel's "theme"
     this.startBrelTheme();
 
     // ── STEP 1 — Zuzka's closing beat ──
-    this.playZuzkaClosingBeat(() => {
-      // Per-mode delay before Brel arrives
-      const enterDelay = mode === 'high' ? 20000 : (mode === 'low' ? 90000 : 45000);
+    // The camera carries this scene from here to the title card
+    const north = this._cartToWorld(CENTER - 0.5, 6);
+    const awaitBrel = () => {
+      // An empty road for a breath — longer if the Regency noticed little.
+      // (These were 20/45/90 s, all of it locked with nothing on screen.)
+      scene.focusCamera({ x: north.x, y: north.y, dy: -14 });
+      const enterDelay = mode === 'high' ? 1500 : (mode === 'low' ? 5000 : 3000);
       setTimeout(() => scene.brelEnter(), enterDelay);
-    });
+    };
+    if (this.zuzkaSprite && this.zuzkaSprite.visible) {
+      this.focusCamera({ follow: this.zuzkaSprite, dy: -14, zoom: 1.2 });
+      setTimeout(() => this.playZuzkaClosingBeat(awaitBrel), 1200);
+    } else {
+      awaitBrel(); // after dusk she is already indoors
+    }
   },
   // ── STEP 2: Brel enters from the northern road, walks to crossroads ──
   brelEnter() {
     const scene = this;
     const mode = this._brelMode || gameState.brelMode || 'neutral';
-    // Northern entry road
-    const startCart = { x: CENTER - 0.5, y: 0 };
+    // Northern entry road — a few steps out, so he is seen arriving
+    const startCart = { x: CENTER - 0.5, y: 3.5 };
     const iso = cartToIso(startCart.x, startCart.y);
     const ox = iso.x + this.worldOffset.x;
     const oy = iso.y + this.worldOffset.y;
     const officer = this.add.container(ox, oy);
+    const shadow = this.add.graphics();
+    const legs = this.add.graphics();
     const g = this.add.graphics();
 
     // Regency aesthetic — cold, clean, metallic. Grey/steel uniform.
-    // Shadow
-    g.fillStyle(0x000000, 0.2);
-    g.fillEllipse(0, 3, 12, 5);
+    // Shadow (stays on the ground while he steps)
+    shadow.fillStyle(0x000000, 0.25);
+    shadow.fillEllipse(0, 8, 15, 5);
 
-    // Legs — long grey trousers
-    g.fillStyle(0x2a3038, 1);
-    g.fillRect(-4, -2, 3, 10);
-    g.fillRect(1, -2, 3, 10);
-    // Polished boots
-    g.fillStyle(0x0a0a0e, 1);
-    g.fillRect(-4, 6, 4, 3);
-    g.fillRect(1, 6, 4, 3);
+    // Legs — long grey trousers and polished boots, redrawn every step.
+    // Even, exact strides: he walks the way he writes.
+    officer._cart = { ...startCart };
+    officer._stride = (phase, moving) => {
+      const swing = moving ? Math.sin(phase) : 0;
+      legs.clear();
+      [[-4, swing], [1, -swing]].forEach(([x, sw]) => {
+        const lift = Math.max(0, sw) * 2.5;
+        legs.fillStyle(0x2a3038, 1);
+        legs.fillRect(x, -2, 3, 10 - lift);
+        legs.fillStyle(0x0a0a0e, 1);
+        legs.fillRect(x, 6 - lift, 4, 3);
+      });
+      g.y = moving ? -Math.abs(Math.sin(phase)) * 0.9 : 0;
+    };
+    officer._stride(0, false);
 
     // Long grey coat — stiff, immaculate
     g.fillStyle(0x3a4048, 1);
@@ -891,29 +957,20 @@ Object.assign(GameScene.prototype, {
     g.lineStyle(1, 0x6a5a4a, 0.8);
     g.beginPath(); g.moveTo(-1.5, -20); g.lineTo(1.5, -20); g.strokePath();
 
-    officer.add(g);
+    officer.add([shadow, legs, g]);
     officer._sortY = oy;
     officer.setAlpha(0);
+    this.focusCamera({ follow: officer, dy: -14, zoom: 1.15 });
     this.objectLayer.add(officer);
     this.officerSprite = officer;
 
     // ── Fade him in as if stepping from a road that wasn't there ────
     this.tweens.add({ targets: officer, alpha: 1, duration: 1800, ease: 'Sine.easeOut' });
 
-    // ── Walk him forward toward the idol ────────────────────────────
-    const endCart = { x: CENTER - 0.5, y: CENTER + 2.5 };
-    const endIso = cartToIso(endCart.x, endCart.y);
-    const endX = endIso.x + this.worldOffset.x;
-    const endY = endIso.y + this.worldOffset.y;
-
+    // ── Walk him forward to the idol, then begin the inspection ─────
     setTimeout(() => {
-      scene.tweens.add({
-        targets: officer,
-        x: endX,
-        y: endY,
-        duration: 4500,
-        ease: 'Linear',
-        onUpdate: () => { officer._sortY = officer.y; },
+      scene.walkCharacter(officer, { x: CENTER - 0.5, y: CENTER + 1.5 }, {
+        speed: 2.1, onDone: () => setTimeout(() => scene.brelInspect(), 500),
       });
     }, 1200);
 
@@ -932,9 +989,6 @@ Object.assign(GameScene.prototype, {
       osc.connect(og); og.connect(ctx.destination);
       osc.start(now); osc.stop(now + 5);
     }
-
-    // ── After walk-in, chain into the inspection sequence ──────────
-    setTimeout(() => scene.brelInspect(), 6200);
   },
   // ── STEP 3: Brel inspects three points around the crossroads ────
   brelInspect() {
@@ -955,25 +1009,17 @@ Object.assign(GameScene.prototype, {
       if (i >= points.length) {
         // HIGH: extra inn pause
         if (mode === 'high') {
-          const inn = cartToIso(7, 9);
-          scene.tweens.add({
-            targets: officer, x: inn.x + scene.worldOffset.x, y: inn.y + scene.worldOffset.y,
-            duration: 3500, ease: 'Linear',
-            onUpdate: () => { officer._sortY = officer.y; },
-            onComplete: () => setTimeout(() => scene.brelPinNotice(), 4000),
+          scene.walkCharacter(officer, { x: 7, y: 11.5 }, {
+            speed: 2.3, onDone: () => setTimeout(() => scene.brelPinNotice(), 3000),
           });
         } else {
           setTimeout(() => scene.brelPinNotice(), 600);
         }
         return;
       }
-      const p = points[i++];
-      const t = cartToIso(p.x, p.y);
-      scene.tweens.add({
-        targets: officer, x: t.x + scene.worldOffset.x, y: t.y + scene.worldOffset.y,
-        duration: 2200, ease: 'Linear',
-        onUpdate: () => { officer._sortY = officer.y; },
-        onComplete: () => {
+      scene.walkCharacter(officer, points[i++], {
+        speed: 2.1,
+        onDone: () => {
           // Clipboard write — small nod / tiny y bob
           scene.tweens.add({
             targets: officer, y: officer.y - 1, duration: 150, yoyo: true, repeat: 2,
@@ -992,16 +1038,12 @@ Object.assign(GameScene.prototype, {
     const mode = this._brelMode || 'neutral';
 
     // Walk to idol base
-    const idol = cartToIso(CENTER - 0.5, CENTER + 1.5);
-    scene.tweens.add({
-      targets: officer, x: idol.x + scene.worldOffset.x, y: idol.y + scene.worldOffset.y,
-      duration: 2200, ease: 'Linear',
-      onUpdate: () => { officer._sortY = officer.y; },
-      onComplete: () => {
-        // Pin the on-world notice
-        const noticeIso = cartToIso(CENTER - 0.5, CENTER + 1.8);
-        const nx = noticeIso.x + scene.worldOffset.x;
-        const ny = noticeIso.y + scene.worldOffset.y - 6;
+    scene.walkCharacter(officer, { x: CENTER + 0.3, y: CENTER + 0.5 }, {
+      speed: 2.1,
+      onDone: () => {
+        // Pin the notice to the idol's post, at reading height
+        const nx = scene.idolScreenX;
+        const ny = scene.idolScreenY - 14;
         const notice = scene.add.graphics();
         notice.fillStyle(0xf4f0e8, 1);
         notice.fillRect(-7, -9, 14, 12);
@@ -1010,7 +1052,7 @@ Object.assign(GameScene.prototype, {
         notice.fillStyle(0x8a2a2a, 1);
         notice.fillRect(-7, -9, 14, 1);
         const noticeContainer = scene.add.container(nx, ny, [notice]);
-        noticeContainer._sortY = ny;
+        noticeContainer._sortY = scene.idolScreenY + 1; // in front of the post
         scene.objectLayer.add(noticeContainer);
         scene.brelNoticeSprite = noticeContainer;
         noticeContainer.setAlpha(0);
@@ -1037,12 +1079,9 @@ Object.assign(GameScene.prototype, {
     const scene = this;
     const officer = this.officerSprite;
     if (!officer) return;
-    const baba = cartToIso(BABA.cartX + 0.5, BABA.cartY + 1);
-    scene.tweens.add({
-      targets: officer, x: baba.x + scene.worldOffset.x, y: baba.y + scene.worldOffset.y,
-      duration: 3000, ease: 'Linear',
-      onUpdate: () => { officer._sortY = officer.y; },
-      onComplete: () => {
+    scene.walkCharacter(officer, { x: BABA.cartX + 0.5, y: BABA.cartY + 0.4 }, {
+      speed: 2.3,
+      onDone: () => {
         // 3 measured knocks
         let k = 0;
         const knock = () => {
@@ -1085,25 +1124,25 @@ Object.assign(GameScene.prototype, {
     if (!officer) { this.brelKnockDoors(); return; }
 
     const oldMan = scene.spawnOldManVillager();
-    // Walk old man across the idol
-    const startIso = cartToIso(MAP_SIZE - 1, CENTER - 0.5);
-    const endIso = cartToIso(0, CENTER + 0.5);
-    oldMan.x = startIso.x + scene.worldOffset.x;
-    oldMan.y = startIso.y + scene.worldOffset.y;
-    scene.tweens.add({
-      targets: oldMan,
-      x: endIso.x + scene.worldOffset.x, y: endIso.y + scene.worldOffset.y,
-      duration: 9000, ease: 'Linear',
-      onUpdate: () => { oldMan._sortY = oldMan.y; },
-      onComplete: () => {
-        scene.tweens.add({
+    // He crosses in front of Brel on the east-west road, head down.
+    // Starting nearer than the map edge keeps the camera from waiting.
+    oldMan._cart = { x: CENTER + 6.5, y: CENTER + 0.8 };
+    const from = scene._cartToWorld(oldMan._cart.x, oldMan._cart.y);
+    oldMan.setPosition(from.x, from.y).setAlpha(0);
+    scene.tweens.add({ targets: oldMan, alpha: 1, duration: 500 });
+    scene.walkCharacter(oldMan, { x: CENTER - 0.5, y: CENTER + 1.9 }, {
+      speed: 2.0,
+      // Spoken to, he does not answer — he walks faster
+      onDone: () => scene.walkCharacter(oldMan, { x: 1, y: CENTER + 0.5 }, {
+        speed: 2.7,
+        onDone: () => scene.tweens.add({
           targets: oldMan, alpha: 0, duration: 800,
           onComplete: () => oldMan.destroy(),
-        });
-      },
+        }),
+      }),
     });
 
-    // Halfway: Brel turns and speaks
+    // As the old man draws level, Brel turns and speaks
     setTimeout(() => {
       scene.tweens.add({ targets: officer, scaleX: -1, duration: 200 });
       scene.showColdCenteredText(
@@ -1114,7 +1153,7 @@ Object.assign(GameScene.prototype, {
           setTimeout(() => scene.brelKnockDoors(), 1000);
         }
       );
-    }, 4000);
+    }, 2200);
 
     // Allow optional player interaction during this beat
     scene._brelInteractable = true;
@@ -1128,10 +1167,11 @@ Object.assign(GameScene.prototype, {
     const mode = this._brelMode || 'neutral';
     scene._brelInteractable = false;
 
+    // Doorsteps, not doorways: tiles he can actually stand on
     const houses = [
-      { x: BABA.cartX + 0.5, y: BABA.cartY + 1 },
-      { x: 7, y: 9 },
-      { x: 17, y: 8 },
+      { x: BABA.cartX + 0.5, y: BABA.cartY + 0.4 },
+      { x: 7, y: 11.4 },
+      { x: 5, y: 17.4 },
     ];
     let h = 0;
     const visit = () => {
@@ -1139,13 +1179,9 @@ Object.assign(GameScene.prototype, {
         setTimeout(() => scene.brelClosingWideShot(), 1500);
         return;
       }
-      const target = houses[h++];
-      const t = cartToIso(target.x, target.y);
-      scene.tweens.add({
-        targets: officer, x: t.x + scene.worldOffset.x, y: t.y + scene.worldOffset.y,
-        duration: 2800, ease: 'Linear',
-        onUpdate: () => { officer._sortY = officer.y; },
-        onComplete: () => {
+      scene.walkCharacter(officer, houses[h++], {
+        speed: 2.5,
+        onDone: () => {
           const knockCount = (mode === 'high' && h === 2) ? 5 : 3;
           let k = 0;
           const knock = () => {
@@ -1167,11 +1203,8 @@ Object.assign(GameScene.prototype, {
   // ── Closing wide shot — idol opens its eyes ──────────────────────
   brelClosingWideShot() {
     const scene = this;
-    const cam = this.cameras.main;
-    // Zoom out wide
-    scene.tweens.add({
-      targets: cam, zoom: cam.zoom * 0.7, duration: 3000, ease: 'Sine.easeInOut',
-    });
+    // Pull back from Brel to the idol and the whole crossroads
+    scene.focusCamera({ x: scene.idolScreenX, y: scene.idolScreenY, dy: -30, zoom: 0.75 });
     setTimeout(() => {
       // Idol eyes animation
       scene.drawIdolEyes(true);
@@ -1199,6 +1232,18 @@ Object.assign(GameScene.prototype, {
     osc.start(now);
     this._brelThemeOsc = osc;
     this._brelThemeGain = g;
+  },
+  // The drone used to play on for ever after the ending
+  stopBrelTheme() {
+    if (!this._brelThemeOsc || !ambientAudio.ctx) return;
+    const now = ambientAudio.ctx.currentTime;
+    try {
+      this._brelThemeGain.gain.cancelScheduledValues(now);
+      this._brelThemeGain.gain.setValueAtTime(this._brelThemeGain.gain.value, now);
+      this._brelThemeGain.gain.linearRampToValueAtTime(0, now + 1);
+      this._brelThemeOsc.stop(now + 1.1);
+    } catch (e) {}
+    this._brelThemeOsc = null;
   },
   playKnockSFX() {
     try { sfx.play('knock_brel'); } catch (e) {}
@@ -1230,9 +1275,9 @@ Object.assign(GameScene.prototype, {
   },
   showColdCenteredText(text, duration, onDone) {
     const cam = this.cameras.main;
-    const t = this.add.text(cam.width / 2, cam.height / 2 - 60, text, {
-      fontFamily: 'monospace', fontSize: '13px', color: '#e8e4d8',
-      align: 'center', stroke: '#0a0a10', strokeThickness: 2,
+    const t = this.add.text(cam.width / 2, cam.height * 0.76, text, {
+      fontFamily: 'monospace', fontSize: '17px', color: '#e8e4d8',
+      align: 'center', stroke: '#0a0a10', strokeThickness: 4,
       lineSpacing: 4,
     }).setOrigin(0.5, 0.5).setDepth(1250).setScrollFactor(0).setAlpha(0);
     this.tweens.add({ targets: t, alpha: 1, duration: 600 });
@@ -1270,27 +1315,34 @@ Object.assign(GameScene.prototype, {
     g.fillStyle(0x1a1a20, 1);
     g.fillRect(-1.5, -17, 0.8, 0.8); g.fillRect(0.8, -17, 0.8, 0.8);
     c.add(g);
+    // A stoop and a shuffle: he rocks a little from foot to foot
+    c._stride = (phase, moving) => {
+      g.y = moving ? -Math.abs(Math.sin(phase)) * 1.4 : 0;
+      g.rotation = moving ? Math.sin(phase) * 0.05 : 0;
+    };
     this.objectLayer.add(c);
     return c;
   },
   drawIdolEyes(open) {
     if (!this.idolEyesGfx) {
-      const idolIso = cartToIso(CENTER - 0.5, CENTER + 0.5);
       this.idolEyesGfx = this.add.graphics();
-      this.idolEyesGfx.x = idolIso.x + this.worldOffset.x;
-      this.idolEyesGfx.y = idolIso.y + this.worldOffset.y - 28;
+      // (they used to open near its feet — nobody saw, it was off camera)
+      this.idolEyesGfx.x = this.idolScreenX;
+      this.idolEyesGfx.y = this.idolScreenY - 65;
       this.idolEyesGfx._sortY = this.idolEyesGfx.y + 1000;
       this.objectLayer.add(this.idolEyesGfx);
     }
     const g = this.idolEyesGfx;
     g.clear();
     if (open) {
-      g.fillStyle(0xffd060, 1);
-      g.fillCircle(-2, 0, 1.2);
-      g.fillCircle(2, 0, 1.2);
-      g.fillStyle(0xfff0a0, 0.6);
-      g.fillCircle(-2, 0, 2.2);
-      g.fillCircle(2, 0, 2.2);
+      g.fillStyle(0xffb347, 0.14);
+      g.fillCircle(0, 0, 13);
+      g.fillStyle(0xffd060, 0.55);
+      g.fillCircle(-3, 0, 3);
+      g.fillCircle(3, 0, 3);
+      g.fillStyle(0xfff0a0, 1);
+      g.fillCircle(-3, 0, 1.6);
+      g.fillCircle(3, 0, 1.6);
     }
   },
   // ── ACT 1 TITLE CARD — "The Unraveling" ──────────────────────────
@@ -1303,12 +1355,10 @@ Object.assign(GameScene.prototype, {
     gameState.act1Complete = true;
     try { saveGame(); } catch (e) {}
 
-    // Awakening theme — Play 3: under the title card, begins at +2s, 30%,
-    // fades out with the card after the standard 4s hold + 2s fade.
-    if (typeof music !== 'undefined') {
-      setTimeout(() => music.playAwakening(0.30), 2000);
-      setTimeout(() => music.fadeOutAwakening(2000), 2000 + 4000);
-    }
+    // Awakening theme — Play 3: alone under the card. The recording opens
+    // with ~3s of near silence, so it starts with the card, not after it.
+    if (typeof music !== 'undefined') music.playTitleCardPhrase();
+    this.stopBrelTheme();
 
     const scene = this;
     const cam = this.cameras.main;
@@ -1320,7 +1370,8 @@ Object.assign(GameScene.prototype, {
     const bg = this.add.graphics().setDepth(1300).setScrollFactor(0);
     bg.fillStyle(0x000000, 1);
     bg.fillRect(0, 0, w, h);
-    bg.setAlpha(1); // already black from previous scene
+    bg.setAlpha(0);
+    this.tweens.add({ targets: bg, alpha: 1, duration: 1200, ease: 'Sine.easeIn' });
 
     // Faint static dust — single-pixel particles at 10% opacity
     const dust = this.add.graphics().setDepth(1301).setScrollFactor(0).setAlpha(0);
@@ -1361,7 +1412,7 @@ Object.assign(GameScene.prototype, {
     const botRuleY = subtitleY + 40;
 
     const topRule = drawRule(topRuleY);
-    this.tweens.add({ targets: topRule, alpha: 1, duration: 1000, ease: 'Sine.easeOut' });
+    this.tweens.add({ targets: topRule, alpha: 1, duration: 1000, delay: 1100, ease: 'Sine.easeOut' });
 
     // ── Title — letter by letter fade ────────────────────────────
     const titleStr = 'The Unraveling';
@@ -1393,10 +1444,10 @@ Object.assign(GameScene.prototype, {
           targets: t, alpha: 1, duration: 600, delay: i * perLetter, ease: 'Sine.easeOut',
         });
       });
-    }, 1000);
+    }, 1800);
 
     // ── Subtitle — appears 1.5s after title completes ────────────
-    const titleCompleteAt = 1000 + 2000 + 600; // delay + spread + fade
+    const titleCompleteAt = 1800 + 2000 + 600; // delay + spread + fade
     const subtitleAt = titleCompleteAt + 1500;
     const subtitle = this.add.text(w / 2, subtitleY, 'Act I', {
       fontFamily: 'Georgia, serif', fontSize: '24px', fontStyle: 'italic',
@@ -1418,9 +1469,6 @@ Object.assign(GameScene.prototype, {
         if (ambientAudio.startAwakeningAmbience) {
           ambientAudio.startAwakeningAmbience();
         }
-        if (typeof masterGain !== 'undefined' && masterGain && ambientAudio.ctx) {
-          masterGain.gain.linearRampToValueAtTime(0.08, ambientAudio.ctx.currentTime + 2);
-        }
       } catch (e) {}
     }, 2000);
 
@@ -1432,9 +1480,7 @@ Object.assign(GameScene.prototype, {
       scene.tweens.add({ targets: all, alpha: 0, duration: 2000, ease: 'Sine.easeIn' });
       // Audio fade with the card
       try {
-        if (typeof masterGain !== 'undefined' && masterGain && ambientAudio.ctx) {
-          masterGain.gain.linearRampToValueAtTime(0, ambientAudio.ctx.currentTime + 2);
-        }
+        ambientAudio.setVillageLevel(0, 2);
       } catch (e) {}
       setTimeout(() => {
         // Return player to game world at the village exit
@@ -1446,16 +1492,28 @@ Object.assign(GameScene.prototype, {
           scene.player.y = exit.y + scene.worldOffset.y;
         }
         // Cleanup card layer — the Act 1 ending is over; release the
-        // cutscene lock taken in triggerWellnessOfficer
+        // cutscene lock and the camera taken in triggerWellnessOfficer.
+        // Everything moves back into place while the screen is black.
         scene._cutsceneActive = false;
-        bg.destroy(); dust.destroy(); topRule.destroy(); botRule.destroy();
+        scene.releaseCamera();
+        const home = scene._cartToWorld(scene.playerCartX, scene.playerCartY);
+        scene.cameras.main.setScroll(
+          home.x - scene.cameras.main.width / 2, home.y - scene.cameras.main.height / 2);
+        if (scene._restoreZuzka) scene._restoreZuzka();
+        // Brel has filed his report and gone; he used to stay standing in the
+        // village like a post until the page was reloaded
+        if (scene.officerSprite) { scene.officerSprite.destroy(); scene.officerSprite = null; }
+        if (typeof music !== 'undefined') music.endOfficerScene();
+        ambientAudio.fadeOutAwakening(); // the card's wind bed never stopped
+        scene.tweens.add({
+          targets: bg, alpha: 0, duration: 1500, onComplete: () => bg.destroy(),
+        });
+        dust.destroy(); topRule.destroy(); botRule.destroy();
         subtitle.destroy();
         letterObjs.forEach(t => t.destroy());
         // Restore master gain for normal play
         try {
-          if (typeof masterGain !== 'undefined' && masterGain && ambientAudio.ctx) {
-            masterGain.gain.linearRampToValueAtTime(1, ambientAudio.ctx.currentTime + 1.5);
-          }
+          ambientAudio.setVillageLevel(1, 1.5);
         } catch (e) {}
       }, 2100);
     }, holdEndAt);

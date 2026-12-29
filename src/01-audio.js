@@ -153,6 +153,7 @@ class MusicManager {
   // onto the stack, they only yield.
   _priorityOf(name) {
     // higher = more authoritative
+    if (name === 'officer_scene')      return 6; // Brel: no tune at all
     if (name === 'poludnica_theme')    return 5;
     if (name === 'baba_elzbieta_theme') return 4;
     if (name === 'vision_theme')       return 3;
@@ -305,7 +306,10 @@ class MusicManager {
     });
   }
 
-  playPoludnica(onFinished) {
+  // The recording runs over three minutes, but she stays a quarter of one.
+  // Only its quiet opening belongs to her: it fades as she dissolves,
+  // instead of running on under Baba's reveal and Brel's arrival.
+  playPoludnica(onFinished, holdMs = 13000, fadeMs = 4000) {
     this._gated(() => {
       const s = this._start('poludnica_theme', { loop: false });
       if (!s) {
@@ -315,12 +319,55 @@ class MusicManager {
       this._tweenTo('poludnica_theme', 0.90, 2000);
       // SACRED MOMENT — everything else ducks to 10% over 2s (ceremonial)
       this.duckAllExcept('poludnica_theme', 0.10, 2000);
-      const dur = (s.duration && s.duration > 0) ? s.duration * 1000 : 18000;
       setTimeout(() => {
-        this.restoreAll('poludnica_theme', 4000);
-        try { s.stop(); } catch (e) {}
-        if (onFinished) onFinished();
-      }, dur);
+        this.restoreAll('poludnica_theme', fadeMs);
+        this._stopAfterFade('poludnica_theme', fadeMs);
+        if (onFinished) setTimeout(onFinished, fadeMs);
+      }, holdMs);
+    });
+  }
+
+  // One phrase of the awakening melody (it closes by itself at ~18s),
+  // with the village tune out of its way. Used after Południca.
+  playAwakeningPhrase(volume = 0.50) {
+    this._gated(() => {
+      const s = this._start('theme_awakening', { loop: false });
+      if (!s) return;
+      this._tweenTo('theme_awakening', volume, 500);
+      this.duckAllExcept('theme_awakening', 0.15, 2000);
+      setTimeout(() => {
+        this.restoreAll('theme_awakening', 5000);
+        this._stopAfterFade('theme_awakening', 1500);
+      }, 17000);
+    });
+  }
+
+  // Officer Brel brings his own silence: every tune sinks, only the cold
+  // drone (startBrelTheme) is left. endOfficerScene gives the village back.
+  beginOfficerScene() {
+    this._gated(() => {
+      this.duckAllExcept('officer_scene', 0.12, 5000);
+      for (const k of ['theme_awakening', 'poludnica_theme', 'crossroads_quest']) {
+        const s = this.sounds[k];
+        if (s && s.isPlaying) this._stopAfterFade(k, 4000);
+      }
+    });
+  }
+  // The title card: complete silence, then the melody alone.
+  playTitleCardPhrase() {
+    this._gated(() => {
+      const s = this._start('theme_awakening', { loop: false });
+      if (!s) return;
+      this._tweenTo('theme_awakening', 0.45, 500);
+      this.restoreAll('officer_scene', 500);
+      this.duckAllExcept('theme_awakening', 0, 1500);
+    });
+  }
+  endOfficerScene() {
+    this._gated(() => {
+      this._stopAfterFade('theme_awakening', 2000);
+      this.restoreAll('officer_scene', 100);
+      this.restoreAll('theme_awakening', 6000);
     });
   }
 

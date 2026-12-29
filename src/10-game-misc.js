@@ -1,6 +1,95 @@
 
 // ═══ 10 GAME MISC — GameScene prototype extension ═══
 Object.assign(GameScene.prototype, {
+  // ── WALKING FOR STORY CHARACTERS ──────────────────────────────────
+  // Finds a way round houses, the idol and the well, so a character on
+  // camera never passes through a wall. Returns cart-space waypoints.
+  _findPath(from, to) {
+    const grid = (this.town && this.town.map) || map;
+    const N = (this.town && this.town.size) || MAP_SIZE;
+    const isWyrdow = !this.town || this.town.id === 'wyrdow';
+    const blocked = (x, y) => {
+      if (x < 0 || y < 0 || x >= N || y >= N) return true;
+      if (grid[y][x] === 3) return true;
+      return isWyrdow && ((x === CENTER - 1 && y === CENTER - 1)
+        || (x === WELL.x && y === WELL.y));
+    };
+    const clearLine = (a, b) => {
+      const d = Math.hypot(b.x - a.x, b.y - a.y);
+      const steps = Math.max(1, Math.ceil(d / 0.15));
+      for (let i = 0; i <= steps; i++) {
+        const x = a.x + (b.x - a.x) * i / steps, y = a.y + (b.y - a.y) * i / steps;
+        for (const [ox, oy] of [[0.25, 0.25], [-0.25, 0.25], [0.25, -0.25], [-0.25, -0.25]]) {
+          if (blocked(Math.floor(x + ox), Math.floor(y + oy))) return false;
+        }
+      }
+      return true;
+    };
+    if (clearLine(from, to)) return [to];
+    // Breadth-first over tiles; diagonals only when both sides are open
+    const start = [Math.floor(from.x), Math.floor(from.y)];
+    const goal = [Math.floor(to.x), Math.floor(to.y)];
+    const key = (x, y) => y * N + x;
+    const prev = new Map([[key(...start), null]]);
+    const queue = [start];
+    let found = false;
+    while (queue.length && !found) {
+      const [x, y] = queue.shift();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        const isGoal = nx === goal[0] && ny === goal[1];
+        if (prev.has(key(nx, ny)) || (blocked(nx, ny) && !isGoal)) continue;
+        if (dx && dy && (blocked(x + dx, y) || blocked(x, y + dy))) continue;
+        prev.set(key(nx, ny), [x, y]);
+        if (isGoal) { found = true; break; }
+        queue.push([nx, ny]);
+      }
+    }
+    if (!found) return [to];
+    const tiles = [];
+    for (let c = goal; c; c = prev.get(key(...c))) tiles.unshift({ x: c[0] + 0.5, y: c[1] + 0.5 });
+    tiles[0] = from; tiles[tiles.length - 1] = to;
+    // Pull the string tight: keep only the corners that matter
+    const out = [];
+    let i = 0;
+    while (i < tiles.length - 1) {
+      let j = tiles.length - 1;
+      while (j > i + 1 && !clearLine(tiles[i], tiles[j])) j--;
+      out.push(tiles[j]); i = j;
+    }
+    return out;
+  },
+  // Walks a sprite to a place on foot, at a steady pace (tiles/second).
+  // sprite._cart is where it stands; sprite._stride(phase, moving) is an
+  // optional hook that draws the step.
+  walkCharacter(sprite, to, { speed = 2, onDone = null } = {}) {
+    const path = this._findPath(sprite._cart, to);
+    let i = 0, walked = 0;
+    const leg = () => {
+      if (!sprite.scene) return;
+      if (i >= path.length) {
+        if (sprite._stride) sprite._stride(0, false);
+        if (onDone) onDone();
+        return;
+      }
+      const a = { ...sprite._cart }, b = path[i++];
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const step = { t: 0 };
+      this.tweens.add({
+        targets: step, t: 1, duration: Math.max(1, dist / speed * 1000), ease: 'Linear',
+        onUpdate: () => {
+          if (!sprite.scene) return;
+          sprite._cart = { x: a.x + (b.x - a.x) * step.t, y: a.y + (b.y - a.y) * step.t };
+          const w = this._cartToWorld(sprite._cart.x, sprite._cart.y);
+          sprite.x = w.x; sprite.y = w.y; sprite._sortY = w.y;
+          if (sprite._stride) sprite._stride((walked + dist * step.t) * 4.2, true);
+        },
+        onComplete: () => { walked += dist; sprite._cart = { ...b }; leg(); },
+      });
+    };
+    leg();
+  },
   makeFilmGrainTexture(key, size) {
     const g = this.make.graphics({ add: false });
     // Neutral grey base so additive grain reads both up and down.

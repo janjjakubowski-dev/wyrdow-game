@@ -1453,9 +1453,12 @@ Object.assign(GameScene.prototype, {
     const dx = this.playerCartX - MARTA.cartX;
     const dy = this.playerCartY - MARTA.cartY;
     const d = Math.hypot(dx, dy);
-    const inRange = d <= MARTA.interactRadius;
+    // She runs before handleInteraction, so she must step aside for a
+    // knot in reach: the prompt said "Place thread knot" but E woke Marta
+    const inRange = d <= MARTA.interactRadius && !this._markerInReach();
 
     if (inRange && !this.dialogueActive && !this.visionActive
+        && !this._paused && !this._pauseLayer && !this._cutsceneActive
         && !this._domovoiSelectorOpen && !this._domovoiSpeaking
         && !this._martaSpeaking) {
       const iso = cartToIso(MARTA.cartX, MARTA.cartY);
@@ -1686,7 +1689,10 @@ Object.assign(GameScene.prototype, {
     // Proximity prompt + interaction
     const px = this.playerCartX, py = this.playerCartY;
     const d = Math.hypot(px - DZIADEK.cartX, py - DZIADEK.cartY);
-    if (d <= DZIADEK.interactRadius && !this.dialogueActive && !this.visionActive
+    // (same courtesy as Marta: the Dead Tree marker is at his feet)
+    if (d <= DZIADEK.interactRadius && !this._markerInReach()
+        && !this.dialogueActive && !this.visionActive
+        && !this._paused && !this._pauseLayer && !this._cutsceneActive
         && !this._domovoiSelectorOpen && !this._domovoiSpeaking
         && !this._martaSpeaking && !this._dziadekSpeaking) {
       const iso = cartToIso(DZIADEK.cartX, DZIADEK.cartY);
@@ -2120,6 +2126,13 @@ Object.assign(GameScene.prototype, {
     const z = this.zuzkaSprite;
     if (!z) { onComplete && onComplete(); return; }
     const scene = this;
+    // Her place by the idol, so the village has her back after the card
+    const home = { x: z.x, y: this.zuzkaBaseY };
+    this._restoreZuzka = () => {
+      z.setPosition(home.x, home.y).setAlpha(1).setRotation(0);
+      scene.zuzkaBaseY = home.y; z._sortY = home.y;
+      scene._restoreZuzka = null;
+    };
     // 1) Slow head-turn toward entry road (NW): tiny x nudge as a stand-in
     this.tweens.add({
       targets: z, x: z.x - 2, duration: 900, ease: 'Sine.easeInOut',
@@ -2138,8 +2151,12 @@ Object.assign(GameScene.prototype, {
               const dur = Math.max(2400, dist * 18); // ~60% of normal
               scene.tweens.add({
                 targets: z, x: tx, y: ty, duration: dur, ease: 'Linear',
-                onUpdate: () => { z._sortY = z.y; scene.zuzkaBaseY = z.y; },
+                onUpdate: (tw) => {
+                  z._sortY = z.y; scene.zuzkaBaseY = z.y;
+                  z.rotation = Math.sin(tw.elapsed * 0.009) * 0.045; // careful steps
+                },
                 onComplete: () => {
+                  z.rotation = 0;
                   // She slips inside — fade out
                   scene.tweens.add({
                     targets: z, alpha: 0, duration: 800,
