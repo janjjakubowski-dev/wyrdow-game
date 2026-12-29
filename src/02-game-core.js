@@ -74,6 +74,7 @@ class GameScene extends Phaser.Scene {
     this.drawAllHouses();
     // ── Wyrdów-specific world: idol, shrines, quest, the whole cast ──
     const isWyrdow = this.town.id === 'wyrdow';
+    this._folk = null; // the same scene object serves every town
     if (isWyrdow) {
       this.drawStrawIronIdol();
       this.drawWaysideShrines();
@@ -81,19 +82,19 @@ class GameScene extends Phaser.Scene {
       this.drawSignposts();
       this.drawScatterDetails();
       this.drawMarkers();
+      this.resetFolkAnchors();
       this.createBabaElzbieta();
       // FIX 1 — initialise Zuzka auto-approach flags so cold-state checks
-      // (e.g. cancelZuzkaApproach, the firstVisit guard) never read undefined.
+      // (e.g. zuzkaArrives, the firstVisit guard) never read undefined.
       this._zuzkaApproaching = false;
       this._zuzkaApproachQueued = false;
-      this._zuzkaApproachTween = null;
-      this._zuzkaApproachOrigin = null;
+      this._zuzkaArrived = false;
       this.createZuzka();
       this.createEzra();
       this.createMarta();
       this.createDziadek();
       this.drawAbandonedInnDetails();
-      this.createBackgroundVillagers();
+      this.createFolk();
     } else if (this.town.dress) {
       // Non-Wyrdów towns dress themselves + get data-driven NPCs
       this.town.dress(this);
@@ -257,7 +258,7 @@ class GameScene extends Phaser.Scene {
       this.updateMarkerGlows(time);
       this.updateObservation(delta);
       this.updateRituals(time, delta);
-      this.updateBackgroundVillagers(time, delta);
+      this.updateFolk(time, delta); // everyone's walking, working and resting
       this.updateMarkProximity();
     }
     this.updateGameClock(delta);
@@ -267,38 +268,6 @@ class GameScene extends Phaser.Scene {
 
     // Animate dust
     this.updateDust();
-
-    // Baba idle — 2-frame breathing (slow, deliberate) + gentle sway.
-    // She goes still while she reads you (her own dialogue) — attention.
-    // After dusk she is HOME (enter the house to find her) — LBA living-world.
-    if (this.babaSprite) {
-      const babaIndoors = gameState.gameHour >= 20 || gameState.gameHour < 6;
-      if (this.babaSprite.visible === babaIndoors) this.babaSprite.setVisible(!babaIndoors);
-      const babaReading = this.dialogueActive && /Baba/.test(this.dialogueSpeaker || '');
-      const babaTarget = babaReading ? 0 : (Math.floor(time / 1600) % 2);
-      if (babaTarget !== this.babaFrame) {
-        this.babaFrame = babaTarget;
-        this.drawBabaFrame(babaTarget);
-      }
-      this.babaSprite.y = this.babaBaseY + Math.sin(time * 0.001) * 1;
-      this.babaSprite._sortY = this.babaSprite.y;
-    }
-
-    // Zuzka idle — 2-frame breathing loop (~2.4s period). She is almost
-    // completely still; frame 1 shifts weight 1px and brightens the jar.
-    if (this.zuzkaSprite) {
-      // Schedule: children are called in after dusk (unless mid-approach)
-      const zuzkaIndoors = (gameState.gameHour >= 20 || gameState.gameHour < 6)
-        && !this._zuzkaApproaching && !this._zuzkaApproachQueued;
-      if (this.zuzkaSprite.visible === zuzkaIndoors) this.zuzkaSprite.setVisible(!zuzkaIndoors);
-      const targetFrame = (Math.floor(time / 1200) % 2);
-      if (targetFrame !== this.zuzkaFrame) {
-        this.zuzkaFrame = targetFrame;
-        this.drawZuzkaFrame(targetFrame);
-      }
-      this.zuzkaSprite.y = this.zuzkaBaseY + Math.sin(time * 0.0008 + 1.5) * 0.6;
-      this.zuzkaSprite._sortY = this.zuzkaSprite.y;
-    }
 
     // ── Curtain sway in windows ─────────────────────────────────────
     if (!this._curtainGfx) {
@@ -436,7 +405,7 @@ class GameScene extends Phaser.Scene {
       this.updateRegencyTells();
     }
     this.updatePlayerPosition();
-    this.updateEzra(time, delta);
+    this._sidePrompt = false; // Marta or Józef has the prompt this frame
     this.updateMarta(time, delta);
     this.updateDziadek(time, delta);
     this.updateInnSmoke(time, delta);

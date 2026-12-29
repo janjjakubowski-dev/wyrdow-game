@@ -3152,6 +3152,7 @@ class GameScene extends Phaser.Scene {
     this.drawAllHouses();
     // ── Wyrdów-specific world: idol, shrines, quest, the whole cast ──
     const isWyrdow = this.town.id === 'wyrdow';
+    this._folk = null; // the same scene object serves every town
     if (isWyrdow) {
       this.drawStrawIronIdol();
       this.drawWaysideShrines();
@@ -3159,19 +3160,19 @@ class GameScene extends Phaser.Scene {
       this.drawSignposts();
       this.drawScatterDetails();
       this.drawMarkers();
+      this.resetFolkAnchors();
       this.createBabaElzbieta();
       // FIX 1 — initialise Zuzka auto-approach flags so cold-state checks
-      // (e.g. cancelZuzkaApproach, the firstVisit guard) never read undefined.
+      // (e.g. zuzkaArrives, the firstVisit guard) never read undefined.
       this._zuzkaApproaching = false;
       this._zuzkaApproachQueued = false;
-      this._zuzkaApproachTween = null;
-      this._zuzkaApproachOrigin = null;
+      this._zuzkaArrived = false;
       this.createZuzka();
       this.createEzra();
       this.createMarta();
       this.createDziadek();
       this.drawAbandonedInnDetails();
-      this.createBackgroundVillagers();
+      this.createFolk();
     } else if (this.town.dress) {
       // Non-Wyrdów towns dress themselves + get data-driven NPCs
       this.town.dress(this);
@@ -3335,7 +3336,7 @@ class GameScene extends Phaser.Scene {
       this.updateMarkerGlows(time);
       this.updateObservation(delta);
       this.updateRituals(time, delta);
-      this.updateBackgroundVillagers(time, delta);
+      this.updateFolk(time, delta); // everyone's walking, working and resting
       this.updateMarkProximity();
     }
     this.updateGameClock(delta);
@@ -3345,38 +3346,6 @@ class GameScene extends Phaser.Scene {
 
     // Animate dust
     this.updateDust();
-
-    // Baba idle — 2-frame breathing (slow, deliberate) + gentle sway.
-    // She goes still while she reads you (her own dialogue) — attention.
-    // After dusk she is HOME (enter the house to find her) — LBA living-world.
-    if (this.babaSprite) {
-      const babaIndoors = gameState.gameHour >= 20 || gameState.gameHour < 6;
-      if (this.babaSprite.visible === babaIndoors) this.babaSprite.setVisible(!babaIndoors);
-      const babaReading = this.dialogueActive && /Baba/.test(this.dialogueSpeaker || '');
-      const babaTarget = babaReading ? 0 : (Math.floor(time / 1600) % 2);
-      if (babaTarget !== this.babaFrame) {
-        this.babaFrame = babaTarget;
-        this.drawBabaFrame(babaTarget);
-      }
-      this.babaSprite.y = this.babaBaseY + Math.sin(time * 0.001) * 1;
-      this.babaSprite._sortY = this.babaSprite.y;
-    }
-
-    // Zuzka idle — 2-frame breathing loop (~2.4s period). She is almost
-    // completely still; frame 1 shifts weight 1px and brightens the jar.
-    if (this.zuzkaSprite) {
-      // Schedule: children are called in after dusk (unless mid-approach)
-      const zuzkaIndoors = (gameState.gameHour >= 20 || gameState.gameHour < 6)
-        && !this._zuzkaApproaching && !this._zuzkaApproachQueued;
-      if (this.zuzkaSprite.visible === zuzkaIndoors) this.zuzkaSprite.setVisible(!zuzkaIndoors);
-      const targetFrame = (Math.floor(time / 1200) % 2);
-      if (targetFrame !== this.zuzkaFrame) {
-        this.zuzkaFrame = targetFrame;
-        this.drawZuzkaFrame(targetFrame);
-      }
-      this.zuzkaSprite.y = this.zuzkaBaseY + Math.sin(time * 0.0008 + 1.5) * 0.6;
-      this.zuzkaSprite._sortY = this.zuzkaSprite.y;
-    }
 
     // ── Curtain sway in windows ─────────────────────────────────────
     if (!this._curtainGfx) {
@@ -3514,7 +3483,7 @@ class GameScene extends Phaser.Scene {
       this.updateRegencyTells();
     }
     this.updatePlayerPosition();
-    this.updateEzra(time, delta);
+    this._sidePrompt = false; // Marta or Józef has the prompt this frame
     this.updateMarta(time, delta);
     this.updateDziadek(time, delta);
     this.updateInnSmoke(time, delta);
@@ -3895,6 +3864,7 @@ Object.assign(GameScene.prototype, {
     this.hideChoices();
 
     // Splice the response lines into dialogueLines right after this choice
+    if (chosen.attention) adjustAttention(...chosen.attention);
     const insertAt = this.dialogueIndex + 1;
     this.dialogueLines.splice(insertAt, 0, ...chosen.response);
 
@@ -4235,36 +4205,24 @@ Object.assign(GameScene.prototype, {
     this.dialogueLines = [];
     this.dialogueIndex = 0;
   },
-  // ── Optional player interaction with Brel ────────────────────────
-  tryBrelDialogue() {
-    if (!this._brelInteractable || this.dialogueActive) return false;
-    const officer = this.officerSprite;
-    if (!officer) return false;
-    // Distance check
-    const px = this.player.x, py = this.player.y;
-    const d = Math.hypot(px - officer.x, py - officer.y);
-    if (d > 6 * TILE_W) return false;
-    this._brelInteractable = false;
-    const scene = this;
-    const mode = this._brelMode || 'neutral';
-    const extra = mode === 'high'
-      ? '\n\n"And the marsh road. And the inn door. We do notice."'
-      : '';
+  // ── BREL SPEAKS TO YOU ───────────────────────────────────────────
+  // Called from brelNoticesPlayer (06). What you say is remembered by the
+  // Regency, not by him: it moves the hidden attention score.
+  openBrelDialogue(onClose) {
+    const high = (this._brelMode || 'neutral') === 'high';
     this.openDialogue('Officer Brel', [
-      'Officer Brel turns. His pen hovers.',
-      '"Good afternoon. A moment of your time?"' + extra,
-    ], () => {
-      this.showDialogueChoices([
-        { text: 'Just passing through.', onSelect: () => { adjustAttention(0, 'brel_passing'); } },
-        { text: "I haven't noticed anything unusual.", onSelect: () => { adjustAttention(1, 'brel_lie'); } },
-        { text: '... (say nothing)', onSelect: () => {
-          adjustAttention(-1, 'brel_silence');
-          // 4s pause beat
-          setTimeout(() => {}, 4000);
-        }},
-      ]);
-    });
-    return true;
+      '>Officer Brel turns. His pen hovers.',
+      'Good afternoon. A moment of your time?',
+      ...(high ? ['And the marsh road. And the inn door. We do notice.'] : []),
+      { type: 'choice', options: [
+        { label: 'Just passing through.', attention: [0, 'brel_passing'],
+          response: ['>He writes. It takes longer than three words should.'] },
+        { label: "I haven't noticed anything unusual.", attention: [1, 'brel_lie'],
+          response: ['>He underlines something that was already on the page.'] },
+        { label: '... (say nothing)', attention: [-1, 'brel_silence'],
+          response: ['>The pen waits. It is very good at waiting. Then he turns the page.'] },
+      ] },
+    ], onClose, 'simple');
   },
   tryEzraInteraction() {
     // Indoors after dusk — no one to talk to at the empty stool
@@ -6566,7 +6524,8 @@ Object.assign(GameScene.prototype, {
     // Cutscene lock — blocks pause/journal/observation/interactions so
     // her single 13s appearance can't be hidden behind an overlay
     this._cutsceneActive = true;
-    this.time.delayedCall(13500, () => { this._cutsceneActive = false; });
+    this._poludnicaHush = true;                  // the whole village stands still for her
+    this.time.delayedCall(13500, () => { this._cutsceneActive = false; this._poludnicaHush = false; });
     // She appears at the idol, wherever the last knot was tied — so the
     // camera goes to her, and comes home once she has dissolved
     this.focusCamera({ x: this.idolScreenX, y: this.idolScreenY, dy: -18, zoom: 1.4 });
@@ -6777,6 +6736,9 @@ Object.assign(GameScene.prototype, {
     const mode = gameState.brelMode || 'neutral';
     this._brelMode = mode;
     this._brelDoorsKnocked = 0;
+    // Nobody calls out. The street simply empties.
+    this.hushVillage(true);
+    if (this.babaSprite && this.babaSprite.visible) this.sendFolk('baba', FOLK_HOME.baba);
 
     // Every tune sinks under the scene (see MusicManager.beginOfficerScene)
     if (typeof music !== 'undefined') music.beginOfficerScene();
@@ -7094,14 +7056,62 @@ Object.assign(GameScene.prototype, {
         5000,
         () => {
           scene.tweens.add({ targets: officer, scaleX: 1, duration: 200 });
-          setTimeout(() => scene.brelKnockDoors(), 1000);
+          setTimeout(() => scene.brelNoticesPlayer(() => scene.brelKnockDoors()), 1000);
         }
       );
     }, 2200);
-
-    // Allow optional player interaction during this beat
-    scene._brelInteractable = true;
-    scene._brelInteractDeadline = Date.now() + 12000;
+  },
+  // ── STEP 6b: He looks down the south road, at you ────────────────
+  // Optional: answer him, or let him wait. Silence is an answer too, and
+  // he goes on to the doors either way.
+  brelNoticesPlayer(done) {
+    const scene = this;
+    const officer = this.officerSprite;
+    if (!officer) { done(); return; }
+    // He stops a little further off than a friend would
+    const to = { x: this.playerCartX, y: Math.max(CENTER + 3, this.playerCartY - 2.6) };
+    this.drawPlayerFrame(this.walkBob || 0, 'ne'); // you turn to him
+    this.walkCharacter(officer, to, {
+      speed: 2.1,
+      onDone: () => {
+        const mid = scene._cartToWorld((to.x + scene.playerCartX) / 2, (to.y + scene.playerCartY) / 2);
+        scene.focusCamera({ x: mid.x, y: mid.y, dy: -4, zoom: 1.3 });
+        scene.drawPlayerFrame(scene.walkBob || 0, 'ne');
+        const at = scene._cartToWorld(scene.playerCartX, scene.playerCartY);
+        const prompt = scene.add.text(at.x, at.y - 46, '[E] Answer him', {
+          fontFamily: 'Georgia, serif', fontSize: '11px',
+          color: '#e8d8a8', stroke: '#111111', strokeThickness: 3, align: 'center',
+        }).setOrigin(0.5, 1).setDepth(1245).setAlpha(0);
+        scene.tweens.add({ targets: prompt, alpha: 1, duration: 500 });
+        scene._brelInteractable = true;
+        let waited = 0, over = false;
+        const finish = () => {
+          over = true;
+          prompt.destroy(); listen.remove();
+          scene._brelInteractable = false;
+        };
+        const moveOn = () => {
+          scene.focusCamera({ follow: officer, dy: -14, zoom: 1.15 });
+          setTimeout(done, 500);
+        };
+        const listen = scene.time.addEvent({ delay: 30, loop: true, callback: () => {
+          // On a slow computer a timer can ring once more after it is
+          // cancelled; without this he would start his rounds twice
+          if (over) return;
+          waited += 30;
+          if (Phaser.Input.Keyboard.JustDown(scene.interactKey)) {
+            finish();
+            scene.openBrelDialogue(moveOn);
+          } else if (waited > 9000) {
+            finish();
+            // He writes something down all the same
+            scene.tweens.add({
+              targets: officer, y: officer.y - 1, duration: 170, yoyo: true, repeat: 3, onComplete: moveOn,
+            });
+          }
+        } });
+      },
+    });
   },
   // ── STEP 7: Brel knocks on doors ─────────────────────────────────
   brelKnockDoors() {
@@ -7109,7 +7119,6 @@ Object.assign(GameScene.prototype, {
     const officer = this.officerSprite;
     if (!officer) { this.brelClosingWideShot(); return; }
     const mode = this._brelMode || 'neutral';
-    scene._brelInteractable = false;
 
     // Doorsteps, not doorways: tiles he can actually stand on
     const houses = [
@@ -7443,7 +7452,7 @@ Object.assign(GameScene.prototype, {
         const home = scene._cartToWorld(scene.playerCartX, scene.playerCartY);
         scene.cameras.main.setScroll(
           home.x - scene.cameras.main.width / 2, home.y - scene.cameras.main.height / 2);
-        if (scene._restoreZuzka) scene._restoreZuzka();
+        scene.hushVillage(false);                // everyone back to their day
         // Brel has filed his report and gone; he used to stay standing in the
         // village like a post until the page was reloaded
         if (scene.officerSprite) { scene.officerSprite.destroy(); scene.officerSprite = null; }
@@ -8151,14 +8160,12 @@ Object.assign(GameScene.prototype, {
         }
         this.openDialogue('Baba Elżbieta', babaLines, branch.onClose, 'ornate');
       }
-    } else if (zuzkaDist <= ZUZKA.interactRadius
+    } else if (zuzkaDist <= ZUZKA.interactRadius && !markerInReach
       && this.zuzkaSprite && this.zuzkaSprite.visible) {
       // (visibility check: during the closing scene she walks into Baba's
       // house — the prompt used to let you talk to an invisible Zuzka)
       // Fallback: player reached Zuzka before her auto-approach completed
-      if (this._zuzkaApproaching || this._zuzkaApproachQueued) {
-        this.cancelZuzkaApproach();
-      }
+      if (this._zuzkaApproaching) { this.zuzkaArrives(); return; }
       const iso = cartToIso(ZUZKA.cartX, ZUZKA.cartY);
       this.interactPrompt.setText('[E] Talk to Zuzka');
       this.interactPrompt.setPosition(
@@ -8180,9 +8187,11 @@ Object.assign(GameScene.prototype, {
         }
         this.openDialogue('Zuzka', zuzkaLines, branch.onClose, 'simple');
       }
-    } else if (this.tryEzraInteraction()) {
+    } else if (!markerInReach && this.tryEzraInteraction()) {
       // handled
-    } else if (!this.handleMarkerInteraction()) {
+    } else if (!this.handleMarkerInteraction() && !this._sidePrompt) {
+      // (this used to hide Marta's and Józef's prompts in the same frame
+      // they were shown, so nobody ever saw them)
       this.interactPrompt.setVisible(false);
     }
   },
@@ -8203,7 +8212,8 @@ Object.assign(GameScene.prototype, {
         text: "The copper bells haven't moved. But they're warm — warmer than the air around them." },
       { id: 'dead_tree',  x: MAP_SIZE - 4,    y: 3,            r: 2,
         text: "The roots go deeper than they should for a dead tree. The earth around them is slightly disturbed — recently, and carefully." },
-      { id: 'zuzka',      x: ZUZKA.cartX,     y: ZUZKA.cartY,  r: 2,
+      { id: 'zuzka',      get x() { return ZUZKA.cartX; }, get y() { return ZUZKA.cartY; }, r: 2, // she moves
+        requires: () => this.zuzkaSprite && this.zuzkaSprite.visible,
         text: "One firefly in the jar is slightly brighter than the others. It pulses in the same rhythm as the mark on your hand." },
       { id: 'marsh_edge', x: CENTER - 0.5,    y: MAP_SIZE - 3, r: 2,
         text: "The grass at the road's edge is flattened in a direction that leads away from the village. Not by wind — by someone moving quickly." },
@@ -8426,9 +8436,9 @@ Object.assign(GameScene.prototype, {
     // ── Crossroads linger (visible mark, no NPCs nearby) ──
     if (!gameState.regencyFired.crossroads_linger) {
       const dCenter = Math.hypot(px - (CENTER - 0.5), py - (CENTER - 0.5));
-      const dBaba = Math.hypot(px - BABA.cartX, py - BABA.cartY);
-      const dZuzka = (typeof ZUZKA !== 'undefined')
-        ? Math.hypot(px - ZUZKA.cartX, py - ZUZKA.cartY) : 999;
+      // (measured to where they belong, so an errand does not change the rule)
+      const dBaba = Math.hypot(px - FOLK_HOME.baba.x, py - FOLK_HOME.baba.y);
+      const dZuzka = Math.hypot(px - FOLK_HOME.zuzka.x, py - FOLK_HOME.zuzka.y);
       const npcNear = dBaba < 5 || dZuzka < 5;
       if (dCenter < 1.8 && !anyKey && !npcNear) {
         this._crossroadsLingerMs = (this._crossroadsLingerMs || 0) + delta;
@@ -9676,7 +9686,8 @@ Object.assign(GameScene.prototype, {
 
     this.drawBabaBench();
   },
-  drawBabaFrame(frame) {
+  // pose (optional): { step 0-3 while walking, back, act } from 12-game-routines
+  drawBabaFrame(frame, pose = {}) {
     const g = this.babaGfx;
     if (!g) return;
     g.clear();
@@ -9690,10 +9701,14 @@ Object.assign(GameScene.prototype, {
     const herb    = 0x5a7a3a, herbHi  = 0x74924a, herbDry = 0x9a8a4a;
     const wisp    = 0xb8b0a0;
     const eye     = 0x1a140c, brow = 0x3a3026, mouth = 0x6a4a3a;
-    const px = (x, y, w, h, color, a = 1) => { g.fillStyle(color, a); g.fillRect(x, y, w, h); };
+    let ox = 0, oy = 0;
+    const px = (x, y, w, h, color, a = 1) => { g.fillStyle(color, a); g.fillRect(x + ox, y + oy, w, h); };
+    const st = pose.step, walk = st !== null && st !== undefined;
+    const swing = walk ? [1, 0, -1, 0][st] : 0;
+    const stoop = pose.act === 'stoop' ? (pose.frame % 4 < 2 ? 5 : 3) : 0;
 
     // Breath: frame 1 lifts torso/head 1px, herbs sway 1px
-    const up = frame === 1 ? 1 : 0;
+    const up = walk ? st % 2 : (frame === 1 ? 1 : 0);
     const sway = frame === 1 ? 1 : 0;
 
     // Shadow — broad, she plants herself
@@ -9701,13 +9716,19 @@ Object.assign(GameScene.prototype, {
     g.fillEllipse(0, 5, 24, 8);
 
     // Worn boots peeking from the hem
-    px(-5, 1, 4, 4, boot); px(2, 1, 4, 4, boot);
-    px(-5, 1, 4, 1, 0x3a2418); px(2, 1, 4, 1, 0x3a2418);
+    this._folkFeet(st, pose.back).forEach(({ dx, lift }, i) => {
+      px([-5, 2][i] + dx, 1 - lift, 4, 4, boot); px([-5, 2][i] + dx, 1 - lift, 4, 1, 0x3a2418);
+    });
+    // Her whole weight goes over the foot she stands on
+    ox = -swing;
+    if (pose.act === 'sit') oy = 3;
 
     // Coat body — broad, widening to the hem (she is a wall of a woman)
     px(-9, -22 - up, 18, 12, coat);          // chest
     px(-10, -10 - up, 20, 8, coat);          // waist
     px(-11, -2, 22, 3, coat);                // hem flare (fixed to ground)
+    oy += stoop;
+    if (stoop) px(-10, -4 - stoop, 20, 6, coat);
     px(-9, -22 - up, 18, 2, coatHi);         // shoulder light
     px(-11, -2, 22, 1, coatLo);              // hem shade
     // Front opening — two dark lines with copper hooks
@@ -9793,6 +9814,15 @@ Object.assign(GameScene.prototype, {
     // Nose shadow + thin pressed mouth
     px(0 + hyx, -28 - up, 1, 2, skinLo);
     px(-1 + hyx, -25 - up, 4, 1, mouth);
+    // Seen from behind: coat, the point of the shawl, the knotted scarf
+    if (pose.back) {
+      px(-9, -20 - up, 18, 13, coat); px(0, -14 - up, 1, 8, coatLo);
+      for (let i = 0; i < 5; i++) px(-9 + i * 2, -20 - up + i * 2, 18 - i * 4, 2, i % 2 ? shawl : shawlLo);
+      px(-1, -10 - up, 2, 2, shawlLo);
+      px(-12, -11 - up, 3, 3, coat); px(9, -11 - up, 3, 3, coat);
+      px(-5 + hyx, -33 - up, 10, 9, scarf); px(-4 + hyx, -35 - up, 8, 2, scarfHi);
+      px(-2 + hyx, -26 - up, 4, 3, scarfHi); px(-3 + hyx, -23 - up, 2, 4, scarf); px(1 + hyx, -23 - up, 2, 3, scarf);
+    }
   },
   // ── BABA'S BENCH ──────────────────────────────────────────────────
   // A small wooden bench beside Baba where she sometimes sits.
@@ -9847,7 +9877,8 @@ Object.assign(GameScene.prototype, {
   // Pixel-art rebuild matching the hero's fidelity: strict palette, 1px
   // detail, 2-frame breathing idle. Frame 0 = neutral; frame 1 = weight
   // shifts +1px, jar glow brightens. She sits dangling on the idol base.
-  drawZuzkaFrame(frame) {
+  // pose: { step, back, act: 'perch' | 'crouch' | 'stand' } from 12-game-routines
+  drawZuzkaFrame(frame, pose = { act: 'perch' }) {
     const g = this.zuzkaGfx; if (!g) return;
     g.clear();
 
@@ -9879,30 +9910,51 @@ Object.assign(GameScene.prototype, {
       flyHot:    0xffe070,
     };
 
+    let oy = 0;
     const px = (x, y, w, h, color, alpha = 1) => {
       g.fillStyle(color, alpha);
-      g.fillRect(Math.round(x), Math.round(y), w, h);
+      g.fillRect(Math.round(x), Math.round(y + oy), w, h);
     };
+    const st = pose.step, walk = st !== null && st !== undefined;
+    const swing = walk ? [1, 0, -1, 0][st] : 0;
+    const crouch = pose.act === 'crouch';
 
     // Frame 1: weight shifts 1px, glow slightly stronger
-    const shift = frame === 1 ? 1 : 0;
+    const shift = frame === 1 && pose.act === 'perch' ? 1 : 0;
     const glowBoost = frame === 1 ? 1.4 : 1.0;
 
     // ── SHADOW ─────────────────────────────────────────────────────
     g.fillStyle(0x000000, 0.22);
     g.fillEllipse(0, 4, 16, 5);
 
-    // ── LEGS (dangling) ────────────────────────────────────────────
-    // Dark stockings
-    px(-5, -2 + shift, 3, 6, C.stocking);
-    px( 2, -2,         3, 6, C.stocking);
-    // Single lighter mend stitch on the left knee
-    px(-4, 0 + shift, 1, 1, C.stockMend);
-    // Shoes — dark brown, slightly oversized
-    px(-6, 4 + shift, 5, 2, C.shoe);
-    px( 1, 4,         5, 2, C.shoe);
-    px(-6, 4 + shift, 5, 1, C.shoeHi, 0.6);
-    px( 1, 4,         5, 1, C.shoeHi, 0.6);
+    // ── LEGS — dangling on the idol, skipping, or tucked under her ──
+    if (pose.act === 'perch') {
+      // Dark stockings
+      px(-5, -2 + shift, 3, 6, C.stocking);
+      px( 2, -2,         3, 6, C.stocking);
+      // Single lighter mend stitch on the left knee
+      px(-4, 0 + shift, 1, 1, C.stockMend);
+      // Shoes — dark brown, slightly oversized
+      px(-6, 4 + shift, 5, 2, C.shoe);
+      px( 1, 4,         5, 2, C.shoe);
+      px(-6, 4 + shift, 5, 1, C.shoeHi, 0.6);
+      px( 1, 4,         5, 1, C.shoeHi, 0.6);
+    } else if (crouch) {
+      px(-5, 3, 4, 3, C.shoe); px(2, 3, 4, 3, C.shoe);
+      px(-5, 3, 4, 1, C.shoeHi, 0.6); px(2, 3, 4, 1, C.shoeHi, 0.6);
+      oy = 4;
+    } else {
+      // Skipping: one foot pushes off while the other swings through
+      const hop = walk && st % 2 ? 2 : 0;
+      this._folkFeet(st, pose.back).forEach(({ dx, lift }, i) => {
+        const hip = [-5, 2][i], air = Math.max(lift, hop);
+        px(hip + dx, -2, 3, 6 - air, C.stocking);
+        px(hip + dx * 2 - 1, 4 - air, 5, 2, C.shoe);
+        px(hip + dx * 2 - 1, 4 - air, 5, 1, C.shoeHi, 0.6);
+        if (i === 0) px(hip + dx + 1, 0 - hop, 1, 1, C.stockMend);
+      });
+      oy = -hop;
+    }
 
     // ── DRESS BODY ─────────────────────────────────────────────────
     // Main body — 11 wide, waisted
@@ -9951,9 +10003,9 @@ Object.assign(GameScene.prototype, {
     // ── FIREFLY JAR ────────────────────────────────────────────────
     // Soft ambient halo around jar (2-3 px)
     g.fillStyle(C.fly, 0.20 * glowBoost);
-    g.fillCircle(0, -8, 9);
+    g.fillCircle(0, -8 + oy, 9);
     g.fillStyle(C.fly, 0.12 * glowBoost);
-    g.fillCircle(0, -8, 12);
+    g.fillCircle(0, -8 + oy, 12);
     // Glass body
     px(-3, -11, 7, 7, C.glass, 0.60);
     // Glass highlight streak
@@ -9974,7 +10026,7 @@ Object.assign(GameScene.prototype, {
     // Frame 1: hottest firefly also gets a 1px halo
     if (frame === 1) {
       g.fillStyle(C.flyHot, 0.5);
-      g.fillCircle(0, -6, 2);
+      g.fillCircle(0, -6 + oy, 2);
     }
 
     // ── HEAD ───────────────────────────────────────────────────────
@@ -10021,195 +10073,16 @@ Object.assign(GameScene.prototype, {
     px( 0, -18, 1, 1, C.skinLo, 0.7);
     // Mouth — small, neutral
     px(-1, -17, 2, 1, C.mouth, 0.7);
+    // Seen from behind: the jar is hers, you only get the glow around her
+    if (pose.back) {
+      px(-6, -15, 12, 15, C.dress); px(-6, -15, 1, 14, C.dressHi); px(5, -14, 1, 14, C.dressLo);
+      px(-1, -14, 1, 8, C.dressLo); px(1, -8, 3, 3, C.patchA); px(-6, -5, 12, 1, C.linenLo, 0.6);
+      px(-7, -7, 2, 3, C.dress); px(6, -7, 2, 3, C.dress);
+      px(-4, -23, 9, 8, C.hair); px(0, -24, 1, 8, C.skinLo, 0.55); px(-4, -23, 9, 1, C.hairHi, 0.5);
+      px(-5, -16, 3, 6, C.hair); px(3, -16, 3, 5, C.hair); px(-5, -11, 3, 1, 0x8b2020); px(3, -12, 3, 1, 0x8b2020);
+    }
   },
   // ── EZRA THE COBBLER ──────────────────────────────────────────────
-  // ── BACKGROUND VILLAGERS ────────────────────────────────────────
-  // Three ambient villagers that loop their routines forever.
-  // They never interact with the player or open dialogue.
-  createBackgroundVillagers() {
-    this.bgVillagers = [];
-
-    // Shared villager body at hero fidelity: waisted torso with light and
-    // shade, linen collar, rope belt, jaw shading, hair fringe, catchlit
-    // eyes — the same pixel language as the named NPCs.
-    const makeBody = (skin, shirt, pants, hat) => {
-      const c = this.add.container(0, 0);
-      const g = this.add.graphics();
-      const shade = (col, f) => {
-        const r = Math.max(0, Math.min(255, Math.round(((col >> 16) & 0xff) * f)));
-        const gr = Math.max(0, Math.min(255, Math.round(((col >> 8) & 0xff) * f)));
-        const b = Math.max(0, Math.min(255, Math.round((col & 0xff) * f)));
-        return (r << 16) | (gr << 8) | b;
-      };
-      const px = (x, y, w, h, color, a = 1) => { g.fillStyle(color, a); g.fillRect(x, y, w, h); };
-      // shadow
-      g.fillStyle(0x000000, 0.25); g.fillEllipse(0, 5, 13, 4);
-      // legs with inner shading
-      px(-3, -1, 2, 8, pants); px(1, -1, 2, 8, pants);
-      px(-2, -1, 1, 8, shade(pants, 0.75)); px(2, -1, 1, 8, shade(pants, 0.75));
-      // boots with a worn highlight
-      px(-3, 6, 3, 2, 0x1a120a); px(1, 6, 3, 2, 0x1a120a);
-      px(-3, 6, 3, 1, 0x2c2014, 0.8); px(1, 6, 3, 1, 0x2c2014, 0.8);
-      // torso — waisted, lit from the left
-      px(-4, -13, 9, 13, shirt);
-      px(-4, -13, 1, 12, shade(shirt, 1.25));
-      px(4, -12, 1, 12, shade(shirt, 0.72));
-      px(-4, -1, 9, 1, shade(shirt, 0.72));
-      // rope belt
-      px(-4, -5, 9, 1, 0x8a6a3a);
-      px(-1, -5, 1, 1, 0xa8834a);
-      // linen collar
-      px(-2, -13, 5, 1, 0xd0c09a);
-      px(-1, -12, 3, 1, 0xb0a07e, 0.8);
-      // arms with cuff and shading
-      px(-6, -12, 2, 8, shirt); px(4, -12, 2, 8, shirt);
-      px(-6, -12, 1, 8, shade(shirt, 1.2)); px(5, -12, 1, 8, shade(shirt, 0.72));
-      px(-6, -5, 2, 1, 0xd0c09a, 0.7); px(4, -5, 2, 1, 0xd0c09a, 0.7);
-      // hands
-      px(-6, -4, 2, 2, skin); px(4, -4, 2, 2, skin);
-      // head — squared, with jaw shading
-      px(-4, -21, 8, 7, skin);
-      px(-4, -21, 8, 1, shade(skin, 0.8));
-      px(-4, -15, 8, 1, shade(skin, 0.82));
-      px(3, -20, 1, 5, shade(skin, 1.12));   // cheek light
-      // hair fringe under the hat line (or bare crown)
-      if (hat != null) {
-        px(-4, -24, 9, 3, hat);
-        px(-3, -25, 7, 1, shade(hat, 1.25)); // crown light
-        px(-5, -22, 11, 1, shade(hat, 1.15)); // brim
-        px(-4, -21, 8, 1, 0x2a2018, 0.6);    // hair shadow under brim
-      } else {
-        px(-4, -23, 8, 3, 0x3a2c1c);
-        px(-4, -23, 8, 1, 0x4a3a26);
-      }
-      // eyes with catchlights + a quiet mouth
-      px(-2, -19, 1, 2, 0x1a1a20); px(1, -19, 1, 2, 0x1a1a20);
-      px(-2, -19, 1, 1, 0xd8d0b8, 0.7); px(1, -19, 1, 1, 0xd8d0b8, 0.7);
-      px(-1, -16, 2, 1, shade(skin, 0.7));
-      c.add(g);
-      c.bodyGfx = g;
-      return c;
-    };
-
-    // ── 1. SWEEPER — sweeps a doorstep, 3-frame loop, ~4s ───────
-    {
-      const cart = { x: 7.0, y: 8.5 }; // outside the inn
-      const iso = cartToIso(cart.x, cart.y);
-      const c = makeBody(0xc8a888, 0x6a4030, 0x2a1c14, 0x4a3020);
-      c.x = iso.x + this.worldOffset.x;
-      c.y = iso.y + this.worldOffset.y;
-      // Broom — small graphics drawn separately so we can rotate it
-      const broom = this.add.graphics();
-      broom.fillStyle(0x6a4a20, 1);
-      broom.fillRect(0, -10, 1, 12); // handle
-      broom.fillStyle(0xa88a4a, 1);
-      broom.fillRect(-2, 1, 5, 3);   // bristles
-      broom.x = 5; broom.y = -4;
-      c.add(broom);
-      c.broom = broom;
-      c._sortY = c.y;
-      this.objectLayer.add(c);
-      this.bgVillagers.push({ kind: 'sweeper', sprite: c, broom });
-    }
-
-    // ── 2. SKY-WATCHER — sits and looks at the sky ──────────────
-    {
-      const cart = { x: 16.5, y: 15.5 };
-      const iso = cartToIso(cart.x, cart.y);
-      const c = makeBody(0xb89878, 0x3a4a28, 0x2a2014, null);
-      c.x = iso.x + this.worldOffset.x;
-      c.y = iso.y + this.worldOffset.y + 2;
-      // Compress — sitting pose
-      c.scaleY = 0.85;
-      // A low rock/stool under
-      const stool = this.add.graphics();
-      stool.fillStyle(0x4a3a28, 1);
-      stool.fillEllipse(0, 4, 10, 3);
-      c.addAt(stool, 0);
-      c._sortY = c.y;
-      this.objectLayer.add(c);
-      this.bgVillagers.push({ kind: 'skywatcher', sprite: c, headTimer: 0, headDir: 1 });
-    }
-
-    // ── 3. CARRIER — walks slowly between two points ────────────
-    {
-      const a = { x: 4.5, y: 18.5 };
-      const b = { x: 11.5, y: 18.5 };
-      const isoA = cartToIso(a.x, a.y);
-      const c = makeBody(0xc09078, 0x8a5028, 0x2a1c10, 0x6a4828);
-      c.x = isoA.x + this.worldOffset.x;
-      c.y = isoA.y + this.worldOffset.y;
-      // Bundle on shoulder
-      const bundle = this.add.graphics();
-      bundle.fillStyle(0x8a6a3a, 1);
-      bundle.fillRect(-3, -16, 6, 4);
-      bundle.lineStyle(0.5, 0x4a3020, 1);
-      bundle.strokeRect(-3, -16, 6, 4);
-      c.add(bundle);
-      c._sortY = c.y;
-      this.objectLayer.add(c);
-      this.bgVillagers.push({
-        kind: 'carrier', sprite: c,
-        a, b, t: 0, dir: 1, speed: 0.00012,
-        bobPhase: 0,
-      });
-    }
-  },
-  updateBackgroundVillagers(time, delta) {
-    if (!this.bgVillagers) return;
-    // Schedules: day folk go in after dusk; the sky-watcher comes OUT for
-    // the stars — his rock is empty until the first of them shows.
-    const villNight = gameState.gameHour >= 20 || gameState.gameHour < 6;
-    for (const v of this.bgVillagers) {
-      const wantVisible = (v.kind === 'skywatcher')
-        ? (villNight || isTimeWindow('dusk')) : !villNight;
-      if (v.sprite.visible !== wantVisible) v.sprite.setVisible(wantVisible);
-    }
-    // Midday silence is sacred — during the noon window every villager
-    // stops where they stand. The player learns the custom by watching.
-    if (typeof isTimeWindow === 'function' && isTimeWindow('noon')) return;
-    for (const v of this.bgVillagers) {
-      if (v.kind === 'sweeper') {
-        // 3-frame sweep loop every 4s
-        const phase = (time % 4000) / 4000;
-        // 3 frames: angles -0.6, 0, +0.6 rad
-        const frame = Math.floor(phase * 3);
-        const ang = frame === 0 ? -0.5 : (frame === 1 ? 0 : 0.5);
-        v.broom.rotation = ang;
-        // tiny body bob in time with the sweep
-        v.sprite.y = v.sprite._baseY = (v.sprite._baseY || v.sprite.y);
-        // (no actual y change — keep stable)
-      } else if (v.kind === 'skywatcher') {
-        // Mostly still, occasional head turn
-        v.headTimer += delta;
-        if (v.headTimer > 3500) {
-          v.headTimer = 0;
-          v.headDir *= -1;
-          // Tilt body slightly to suggest looking up/around
-          this.tweens.add({
-            targets: v.sprite, scaleX: v.headDir > 0 ? 1 : -1,
-            duration: 600, ease: 'Sine.easeInOut',
-          });
-        }
-        // Subtle breath
-        v.sprite.y = (v.sprite._baseY || (v.sprite._baseY = v.sprite.y))
-          + Math.sin(time * 0.0015) * 0.3;
-      } else if (v.kind === 'carrier') {
-        // Slow back-and-forth between a and b
-        v.t += delta * v.speed * v.dir;
-        if (v.t >= 1) { v.t = 1; v.dir = -1; }
-        if (v.t <= 0) { v.t = 0; v.dir = 1; }
-        const x = v.a.x + (v.b.x - v.a.x) * v.t;
-        const y = v.a.y + (v.b.y - v.a.y) * v.t;
-        const iso = cartToIso(x, y);
-        v.sprite.x = iso.x + this.worldOffset.x;
-        v.bobPhase += delta * 0.006;
-        v.sprite.y = iso.y + this.worldOffset.y + Math.sin(v.bobPhase) * 0.6;
-        v.sprite.scaleX = v.dir > 0 ? 1 : -1;
-      }
-      v.sprite._sortY = v.sprite.y;
-    }
-  },
   // Sits on a low stool, mending boots. Idle 3-frame needle-pull loop.
   createEzra() {
     const iso = cartToIso(EZRA.cartX, EZRA.cartY);
@@ -10235,6 +10108,25 @@ Object.assign(GameScene.prototype, {
     shop._sortY = ey - 6;
     this.objectLayer.add(shop);
 
+    // The stool stays when he gets up, and so do the boots
+    const stool = this.add.graphics();
+    const sr = (x, y, w, h, c, a = 1) => { stool.fillStyle(c, a); stool.fillRect(ex + x, ey + y, w, h); };
+    sr(-7, 1, 14, 3, 0x4a3220); sr(-7, 1, 14, 1, 0x5e4028);
+    sr(-6, 4, 2, 4, 0x2a1a10); sr(4, 4, 2, 4, 0x2a1a10);
+    sr(7, 3, 1, 4, 0x8a8a92); sr(7, 2, 1, 1, 0x6a4828);      // awl against the leg
+    stool._sortY = ey - 2;
+    this.objectLayer.add(stool);
+    const left = this.add.graphics();
+    const lr = (x, y, w, h, c, a = 1) => { left.fillStyle(c, a); left.fillRect(ex + x, ey + y, w, h); };
+    [-6, 1].forEach((x) => {
+      lr(x, -6, 3, 6, 0x2a1808); lr(x, -2, 6, 3, 0x2a1808); lr(x, -6, 3, 1, 0x4a2818); lr(x, 0, 6, 1, 0x1a0e04);
+    });
+    lr(-6, -2, 1, 2, 0xb8742c);
+    left._sortY = ey - 1;
+    left.setVisible(false);
+    this.objectLayer.add(left);
+    this.ezraBootsGfx = left;
+
     const container = this.add.container(ex, ey);
     const g = this.add.graphics();
     container.add(g);
@@ -10250,7 +10142,8 @@ Object.assign(GameScene.prototype, {
   // Hero-fidelity rebuild: the cobbler at his stool, hunched over the
   // boots that have waited eleven years. Round cap, wire-frame glasses,
   // scuffed leather apron. 3-frame needle-pull (steady hands, always).
-  drawEzraFrame(frame) {
+  // pose: { away (off the stool), step, back, up (looks at you), light, boots }
+  drawEzraFrame(frame, pose = {}) {
     const g = this.ezraGfx;
     if (!g) return;
     g.clear();
@@ -10265,39 +10158,48 @@ Object.assign(GameScene.prototype, {
     const copper = 0xb8742c;
     const stool  = 0x4a3220, stoolLo = 0x2a1a10;
     const thread = 0xeae2c8;
-    const px = (x, y, w, h, color, a = 1) => { g.fillStyle(color, a); g.fillRect(x, y, w, h); };
+    let oy = 0;
+    const px = (x, y, w, h, color, a = 1) => { g.fillStyle(color, a); g.fillRect(x, y + oy, w, h); };
+    const st = pose.step, walk = st !== null && st !== undefined;
+    const swing = walk ? [1, 0, -1, 0][st] : 0;
+    const mending = !pose.away && !pose.light && !pose.up;
 
     // Needle travel: 3 positions, pulled up and out
-    const pull = frame * 2;
+    const pull = pose.away || pose.up ? 0 : (pose.light ? 10 : frame * 2);
 
     // Shadow
     g.fillStyle(0x000000, 0.25);
     g.fillEllipse(0, 5, 20, 6);
 
-    // Stool — low, worn smooth
-    px(-7, 1, 14, 3, stool);
-    px(-7, 1, 14, 1, 0x5e4028);            // seat sheen
-    px(-6, 4, 2, 4, stoolLo); px(4, 4, 2, 4, stoolLo);
-    // Awl resting against the stool leg
-    px(7, 3, 1, 4, 0x8a8a92); px(7, 2, 1, 1, 0x6a4828);
+    if (pose.away) {
+      // On his feet: long trousers, a cobbler's own good shoes
+      this._folkFeet(st, pose.back).forEach(({ dx, lift }, i) => {
+        const hip = [-5, 1][i];
+        px(hip + dx, -9, 4, 13 - lift, trous); px(hip + dx, -9, 1, 13 - lift, trousHi);
+        px(hip + dx * 2, 4 - lift, 5, 2, boot); px(hip + dx * 2, 4 - lift, 4, 1, bootHi, 0.6);
+      });
+      oy = -3 - (walk && st % 2 ? 1 : 0);
+    } else {
+      // Seated legs
+      px(-6, -3, 4, 6, trous); px(2, -3, 4, 6, trous);
+      px(-6, -3, 4, 1, trousHi); px(2, -3, 4, 1, trousHi);
+      // His own shoes — mended, of course
+      px(-7, 2, 5, 2, boot); px(2, 2, 5, 2, boot);
+      px(-7, 2, 5, 1, bootHi, 0.6);
+    }
 
-    // Seated legs
-    px(-6, -3, 4, 6, trous); px(2, -3, 4, 6, trous);
-    px(-6, -3, 4, 1, trousHi); px(2, -3, 4, 1, trousHi);
-    // His own shoes — mended, of course
-    px(-7, 2, 5, 2, boot); px(2, 2, 5, 2, boot);
-    px(-7, 2, 5, 1, bootHi, 0.6);
-
-    // The boots-in-lap — the never-finished pair, treated like relics
-    px(-7, -7, 6, 4, boot);
-    px(1, -7, 6, 4, boot);
-    px(-7, -8, 6, 1, bootHi);
-    px(1, -8, 6, 1, bootHi);
-    px(-6, -5, 2, 1, 0x1a0e04);            // sole line left
-    px(2, -5, 2, 1, 0x1a0e04);             // sole line right
-    // Copper wire wound at the left heel — recent, uncracked
-    px(-6, -5, 1, 2, copper);
-    px(-7, -4, 1, 1, copper, 0.8);
+    if (!pose.away || pose.boots) {
+      // The boots-in-lap — the never-finished pair, treated like relics
+      px(-7, -7, 6, 4, boot);
+      px(1, -7, 6, 4, boot);
+      px(-7, -8, 6, 1, bootHi);
+      px(1, -8, 6, 1, bootHi);
+      px(-6, -5, 2, 1, 0x1a0e04);            // sole line left
+      px(2, -5, 2, 1, 0x1a0e04);             // sole line right
+      // Copper wire wound at the left heel — recent, uncracked
+      px(-6, -5, 1, 2, copper);
+      px(-7, -4, 1, 1, copper, 0.8);
+    }
 
     // Leather apron — broad bib, strap, scuffs earned over decades
     px(-8, -17, 16, 12, apron);
@@ -10326,12 +10228,20 @@ Object.assign(GameScene.prototype, {
     px(6, -6 - pull, 3, 2, skin);
     px(7, -6 - pull, 1, 1, skinHi);
 
-    // Needle + thread — the certainty of someone who never doubted
-    const ny = -8 - pull;
-    g.lineStyle(1, thread, 0.9);
-    g.beginPath(); g.moveTo(4, -5); g.lineTo(8, ny); g.strokePath();
-    px(8, ny - 2, 1, 3, 0xf4f0e0);
-    px(8, ny - 2, 1, 1, 0xffffff);         // needle glint
+    if (pose.light) {
+      // One boot up to the sky, squinting at the sole
+      px(6, -23, 6, 4, boot); px(6, -24, 6, 1, bootHi); px(10, -26, 2, 3, boot); px(7, -20, 2, 1, copper);
+    }
+    if (mending) {
+      // Needle + thread — the certainty of someone who never doubted
+      const ny = -8 - pull;
+      g.lineStyle(1, thread, 0.9);
+      g.beginPath(); g.moveTo(4, -5); g.lineTo(8, ny); g.strokePath();
+      px(8, ny - 2, 1, 3, 0xf4f0e0);
+      px(8, ny - 2, 1, 1, 0xffffff);         // needle glint
+    }
+    // Looking up from the work lifts the head a little
+    if (pose.up || pose.light) oy -= 1;
 
     // Head — slightly bowed to the work
     px(-4, -28, 9, 8, skin);
@@ -10348,16 +10258,17 @@ Object.assign(GameScene.prototype, {
 
     // Wire-frame glasses — two thin rings, a bridge, temple arms
     g.lineStyle(1, wire, 0.95);
-    g.strokeCircle(-2, -25, 1.8);
-    g.strokeCircle(3, -25, 1.8);
-    g.beginPath(); g.moveTo(0, -25); g.lineTo(1, -25); g.strokePath();   // bridge
-    g.beginPath(); g.moveTo(-4, -25); g.lineTo(-5, -26); g.strokePath(); // temple
+    g.strokeCircle(-2, -25 + oy, 1.8);
+    g.strokeCircle(3, -25 + oy, 1.8);
+    g.beginPath(); g.moveTo(0, -25 + oy); g.lineTo(1, -25 + oy); g.strokePath();   // bridge
+    g.beginPath(); g.moveTo(-4, -25 + oy); g.lineTo(-5, -26 + oy); g.strokePath(); // temple
     // Lens glints
     px(-3, -26, 1, 1, lens, 0.8);
     px(2, -26, 1, 1, lens, 0.8);
     // Eyes behind the lenses — down at the work, gentle
-    px(-2, -25, 1, 1, 0x2a1a10);
-    px(3, -25, 1, 1, 0x2a1a10);
+    const ey = pose.up ? -26 : -25;
+    px(-2, ey, 1, 1, 0x2a1a10);
+    px(3, ey, 1, 1, 0x2a1a10);
 
     // White fringe under the cap + short beard
     px(-5, -28, 1, 3, beard); px(5, -28, 1, 3, beard);
@@ -10365,20 +10276,13 @@ Object.assign(GameScene.prototype, {
     px(-2, -20, 5, 1, beardLo);
     // Faint smile inside the beard
     px(0, -21, 2, 1, 0x8a6a52);
-  },
-  updateEzra(time, delta) {
-    if (!this.ezraSprite) return;
-    // Schedule: he carries the boots inside after dusk
-    const ezraIndoors = gameState.gameHour >= 20 || gameState.gameHour < 6;
-    if (this.ezraSprite.visible === ezraIndoors) this.ezraSprite.setVisible(!ezraIndoors);
-    // The needle rests during the noon silence
-    if (typeof isTimeWindow === 'function' && isTimeWindow('noon')) return;
-    this.ezraFrameTimer = (this.ezraFrameTimer || 0) + delta;
-    // Slow needle pull: ~700ms per frame, 3-frame loop
-    if (this.ezraFrameTimer > 700) {
-      this.ezraFrameTimer = 0;
-      this.ezraFrame = (this.ezraFrame + 1) % 3;
-      this.drawEzraFrame(this.ezraFrame);
+    // Seen from behind: the apron's crossed straps
+    if (pose.back) {
+      px(-8, -17, 16, 12, shirtLo); px(-8, -17, 16, 1, shirt); px(-9, -7, 18, 2, trous);
+      for (let i = 0; i < 9; i++) { px(-6 + i, -16 + i, 2, 1, apron); px(4 - i, -16 + i, 2, 1, apron); }
+      px(-8, -8, 16, 1, apronLo); px(-1, -8, 3, 3, apron);
+      px(-4, -28, 9, 8, skinLo); px(-5, -28, 11, 5, beardLo); px(-5, -31, 11, 3, cap); px(-4, -32, 9, 1, capHi);
+      px(-3, -20, 6, 3, shirtLo);
     }
   },
   // ── MARTA / THE IBBUR ─────────────────────────────────────────────
@@ -10447,7 +10351,8 @@ Object.assign(GameScene.prototype, {
   // Dawn/dusk Ibbur: the same body re-tinted to bruised silver, utterly
   // still, palms upturned, half-closed eyes lit faintly from inside,
   // with a shimmer of pale motes around the head.
-  drawMartaFrame(persona, breath) {
+  // pose: { seated, step, back, act: 'stoop' | 'stand' | 'sort' }
+  drawMartaFrame(persona, breath, pose = { seated: true }) {
     const g = this.martaGfx;
     if (!g) return;
     g.clear();
@@ -10463,20 +10368,33 @@ Object.assign(GameScene.prototype, {
     const skin    = ib ? 0xb89a8a : 0xc4845a, skinLo = ib ? 0x9a8074 : 0xac744e;
     const herb    = 0x4a5a26, herbHi = 0x5e7032, herbDry = 0xc8a468;
     const grey    = 0x9a8a78;
-    const px = (x, y, w, h, color, a = 1) => { g.fillStyle(color, a); g.fillRect(x, y, w, h); };
+    let ox = 0, oy = 0;
+    const px = (x, y, w, h, color, a = 1) => { g.fillStyle(color, a); g.fillRect(x + ox, y + oy, w, h); };
+    const st = pose.step, walk = st !== null && st !== undefined;
+    const swing = walk ? [1, 0, -1, 0][st] : 0, up = !pose.seated;
+    const stoop = pose.act === 'stoop' ? (pose.frame % 4 < 2 ? 6 : 4) : 0;
     const b = ib ? 0 : breath; // the Ibbur does not breathe visibly
 
     // Shadow
     g.fillStyle(0x000000, 0.28);
     g.fillEllipse(0, 5, 20, 6);
 
-    // Long seated skirt — folds fall to the ground
-    px(-8, -4, 16, 9, skirt);
-    px(-9, 3, 18, 3, skirt);
-    px(-8, -4, 16, 1, skirtHi);
-    px(-9, 5, 18, 1, skirtLo);
-    // Fold lines
-    px(-4, -2, 1, 7, skirtLo, 0.7); px(2, -2, 1, 7, skirtLo, 0.7);
+    if (up) {
+      // Standing: boots under a long skirt that swings with the step
+      this._folkFeet(st, pose.back).forEach(({ dx, lift }, i) => px([-5, 2][i] + dx * 2, 4 - lift, 4, 2, 0x21160d));
+      px(-7, -9, 14, 7, skirt); px(-8, -3, 16, 5, skirt); px(-9 + swing, 1, 18, 3, skirt);
+      px(-9 + swing, 3, 18, 1, skirtLo);
+      px(-4, -6, 1, 9, skirtLo, 0.7); px(3, -6, 1, 9, skirtLo, 0.7);
+      oy = -4 - (walk && st % 2 ? 1 : 0) + stoop;
+    } else {
+      // Long seated skirt — folds fall to the ground
+      px(-8, -4, 16, 9, skirt);
+      px(-9, 3, 18, 3, skirt);
+      px(-8, -4, 16, 1, skirtHi);
+      px(-9, 5, 18, 1, skirtLo);
+      // Fold lines
+      px(-4, -2, 1, 7, skirtLo, 0.7); px(2, -2, 1, 7, skirtLo, 0.7);
+    }
 
     // Linen apron over the lap — herb-stained
     px(-6, -11, 12, 10, apron);
@@ -10484,7 +10402,7 @@ Object.assign(GameScene.prototype, {
     px(-2, -8, 2, 2, herb, 0.25);            // green stain
     px(3, -5, 1, 1, herbDry, 0.4);           // dried fleck
     // Lap cloth with sorted herbs (Marta only — the Ibbur sits empty-handed)
-    if (!ib) {
+    if (!ib && !up) {
       px(-5, -7, 4, 1, herbHi);
       px(-4, -6, 2, 1, herb);
       px(1, -7, 3, 1, herbDry);
@@ -10513,12 +10431,13 @@ Object.assign(GameScene.prototype, {
       // Working arms — left steadies the lap, right lifts with the breath
       px(-8, -16, 3, 8, bodice);
       px(-8, -8, 3, 2, skin);
-      px(5, -17 + b, 3, 7, bodice);
-      px(5, -10 + b, 3, 2, skin);
+      const reach = stoop ? 3 : 0, arm = up ? swing : b;
+      px(5, -17 + arm + reach, 3, 7, bodice);
+      px(5, -10 + arm + reach, 3, 2, skin);
       // Herb bundle in the lifted hand
-      px(7, -12 + b, 4, 3, herb);
-      px(7, -13 + b, 3, 1, herbHi);
-      px(8, -9 + b, 2, 1, herbDry);
+      px(7, -12 + arm + reach, 4, 3, herb);
+      px(7, -13 + arm + reach, 3, 1, herbHi);
+      px(8, -9 + arm + reach, 2, 1, herbDry);
     }
 
     // Head
@@ -10548,12 +10467,12 @@ Object.assign(GameScene.prototype, {
       px(-1, -21, 2, 1, 0x6a5a52);
       // The shimmer — pale motes drifting off the borrowed body
       g.fillStyle(0xd8d0f0, 0.5);
-      g.fillCircle(-7, -29, 1);
-      g.fillCircle(7, -26, 1);
-      g.fillCircle(-6, -18, 0.8);
-      g.fillCircle(8, -31, 0.8);
+      g.fillCircle(-7, -29 + oy, 1);
+      g.fillCircle(7, -26 + oy, 1);
+      g.fillCircle(-6, -18 + oy, 0.8);
+      g.fillCircle(8, -31 + oy, 0.8);
       g.fillStyle(0xd8d0f0, 0.25);
-      g.fillCircle(0, -33, 1.2);
+      g.fillCircle(0, -33 + oy, 1.2);
     } else {
       // Sharp dark eyes with catchlights — she misses nothing
       px(-3, -25, 2, 2, 0x14100a);
@@ -10563,21 +10482,19 @@ Object.assign(GameScene.prototype, {
       // Slight knowing mouth
       px(-1, -21, 3, 1, 0x8a4a34);
     }
+    // Seen from behind: laced back, scarf ends, the bundle on her hip
+    if (pose.back) {
+      px(-6, -11, 12, 7, skirt); px(-6, -11, 12, 1, apronLo); px(-2, -11, 4, 4, apron); px(-1, -7, 1, 4, apronLo); px(1, -7, 1, 3, apronLo);
+      px(-7, -17, 14, 7, bodice); px(0, -16, 1, 5, bodiceHi); px(-7, -18, 14, 1, yoke);
+      px(-5, -30, 11, 10, scarf); px(-4, -31, 9, 1, scarfHi); px(-2, -21, 5, 2, scarfLo); px(-1, -19, 3, 4, scarf);
+    }
   },
   updateMarta(time, delta) {
     if (!this.martaSprite) return;
-    // Her hands still for the noon silence (sorting can wait; the custom can't)
+    if (!this.martaSprite.visible) return;               // in for the night
     if (typeof isTimeWindow === 'function' && isTimeWindow('noon')) return;
     const ibbur = (typeof isTimeWindow === 'function')
       && (isTimeWindow('dawn') || isTimeWindow('dusk') || gameState.iburActive);
-    const persona = ibbur ? 'ibbur' : 'marta';
-    this.martaBreathPhase += delta * 0.0025;
-    const breath = Math.floor((Math.sin(this.martaBreathPhase) * 0.5 + 0.5) * 2); // 0..1
-    if (this._martaPersona !== persona || this._martaLastBreath !== breath) {
-      this._martaPersona = persona;
-      this._martaLastBreath = breath;
-      this.drawMartaFrame(persona, breath);
-    }
 
     // Proximity prompt + interaction
     const dx = this.playerCartX - MARTA.cartX;
@@ -10594,8 +10511,9 @@ Object.assign(GameScene.prototype, {
       const iso = cartToIso(MARTA.cartX, MARTA.cartY);
       const px = iso.x + this.worldOffset.x;
       const py = iso.y + this.worldOffset.y - 40;
+      this._sidePrompt = true;
       this.interactPrompt.setText(ibbur ? '[E] Listen' : '[E] Talk to Marta');
-      this.interactPrompt.setPosition(px - this.interactPrompt.width / 2, py);
+      this.interactPrompt.setPosition(px, py);
       this.interactPrompt.setVisible(true);
       if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
         this.interactPrompt.setVisible(false);
@@ -10828,8 +10746,9 @@ Object.assign(GameScene.prototype, {
       const iso = cartToIso(DZIADEK.cartX, DZIADEK.cartY);
       const sx = iso.x + this.worldOffset.x;
       const sy = iso.y + this.worldOffset.y - 44;
+      this._sidePrompt = true;
       this.interactPrompt.setText('[E] Speak with the old man');
-      this.interactPrompt.setPosition(sx - this.interactPrompt.width / 2, sy);
+      this.interactPrompt.setPosition(sx, sy);
       this.interactPrompt.setVisible(true);
       if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
         this.interactPrompt.setVisible(false);
@@ -11256,13 +11175,10 @@ Object.assign(GameScene.prototype, {
     const z = this.zuzkaSprite;
     if (!z) { onComplete && onComplete(); return; }
     const scene = this;
-    // Her place by the idol, so the village has her back after the card
-    const home = { x: z.x, y: this.zuzkaBaseY };
-    this._restoreZuzka = () => {
-      z.setPosition(home.x, home.y).setAlpha(1).setRotation(0);
-      scene.zuzkaBaseY = home.y; z._sortY = home.y;
-      scene._restoreZuzka = null;
-    };
+    // She stops whatever she was doing; the village gets her back after the
+    // card (see hushVillage)
+    const zf = this._folkById('zuzka');
+    if (zf) { zf.path = []; zf.v = 0; zf.state = 'idle'; zf.order = { arrived: true }; zf.face = { back: false, flip: 1 }; }
     // 1) Slow head-turn toward entry road (NW): tiny x nudge as a stand-in
     this.tweens.add({
       targets: z, x: z.x - 2, duration: 900, ease: 'Sine.easeInOut',
@@ -11273,27 +11189,14 @@ Object.assign(GameScene.prototype, {
           scene.tweens.add({
             targets: z, y: z.y + 2, duration: 500, yoyo: true, ease: 'Sine.easeInOut',
             onComplete: () => {
-              // 4) Walk to Baba's house at 60% speed, no looking back
-              const tgt = cartToIso(BABA.cartX - 0.5, BABA.cartY + 0.5);
-              const tx = tgt.x + scene.worldOffset.x;
-              const ty = tgt.y + scene.worldOffset.y;
-              const dist = Math.hypot(tx - z.x, ty - z.y);
-              const dur = Math.max(2400, dist * 18); // ~60% of normal
-              scene.tweens.add({
-                targets: z, x: tx, y: ty, duration: dur, ease: 'Linear',
-                onUpdate: (tw) => {
-                  z._sortY = z.y; scene.zuzkaBaseY = z.y;
-                  z.rotation = Math.sin(tw.elapsed * 0.009) * 0.045; // careful steps
-                },
-                onComplete: () => {
-                  z.rotation = 0;
-                  // She slips inside — fade out
-                  scene.tweens.add({
-                    targets: z, alpha: 0, duration: 800,
-                    onComplete: () => { z.setVisible(false); onComplete && onComplete(); },
-                  });
-                },
-              });
+              // 4) Walk to Baba's house, slower than she ever goes, no looking back
+              scene.sendFolk('zuzka', { x: 16.6, y: 11.6 }, { pace: 1.15, done: () => {
+                // She slips inside — fade out
+                scene.tweens.add({
+                  targets: z, alpha: 0, duration: 800,
+                  onComplete: () => { z.setVisible(false); onComplete && onComplete(); },
+                });
+              } });
             },
           });
         }, 2000);
@@ -11339,60 +11242,28 @@ Object.assign(GameScene.prototype, {
       x: px + (vx / len) * stopDist,
       y: py + (vy / len) * stopDist,
     };
-    const tgtIso = cartToIso(tgtCart.x, tgtCart.y);
-    const tx = tgtIso.x + this.worldOffset.x;
-    const ty = tgtIso.y + this.worldOffset.y;
-
-    // Remember her base anchor so we can restore the idle bob afterwards.
-    this._zuzkaApproachOrigin = { x: this.zuzkaSprite.x, y: this.zuzkaSprite.y };
-
-    this._zuzkaApproachTween = this.tweens.add({
-      targets: this.zuzkaSprite,
-      x: tx,
-      y: ty,
-      duration: 2000,
-      ease: 'Sine.easeInOut',
-      onUpdate: () => {
-        if (this.zuzkaSprite) {
-          this.zuzkaSprite._sortY = this.zuzkaSprite.y;
-          this.zuzkaBaseY = this.zuzkaSprite.y;
-        }
-      },
-      onComplete: () => {
-        if (!this._zuzkaApproaching) return;
-        // If another dialogue/overlay owns the screen when she arrives,
-        // wait for it — openDialogue silently drops swallowed calls,
-        // which used to strand her mid-map with flags stuck
-        const zuzkaOpenWhenClear = () => {
-          if (!this._zuzkaApproaching) return;
-          if (this.dialogueActive || this.visionActive || this._paused
-            || this._pauseLayer || this._cutsceneActive) {
-            this.time.delayedCall(600, zuzkaOpenWhenClear);
-            return;
-          }
-          this._zuzkaStartFirstEncounter();
-        };
-        zuzkaOpenWhenClear();
-      },
-    });
+    // She comes on her own feet, and round the idol rather than through it
+    this.sendFolk('zuzka', tgtCart, { pace: 2.1, done: () => this.zuzkaArrives() });
   },
-  // Called by handleInteraction when the player reaches Zuzka before her
-  // approach completes. Cancels the tween and lets the normal E flow run.
-  cancelZuzkaApproach() {
-    if (!this._zuzkaApproaching && !this._zuzkaApproachQueued) return;
-    if (this._zuzkaApproachTween) {
-      this._zuzkaApproachTween.stop();
-      this._zuzkaApproachTween = null;
-    }
-    this._zuzkaApproaching = false;
-    this._zuzkaApproachQueued = false;
-    // Snap her back to the idol base so the player's E press talks to her there
-    if (this.zuzkaSprite && this._zuzkaApproachOrigin) {
-      this.zuzkaSprite.x = this._zuzkaApproachOrigin.x;
-      this.zuzkaSprite.y = this._zuzkaApproachOrigin.y;
-      this.zuzkaSprite._sortY = this.zuzkaSprite.y;
-      this.zuzkaBaseY = this.zuzkaSprite.y;
-    }
+  // She has reached the player, or the player has reached her
+  zuzkaArrives() {
+    if (!this._zuzkaApproaching || this._zuzkaArrived) return;
+    this._zuzkaArrived = true;
+    const z = this._folkById('zuzka');
+    if (z) { z.path = []; z.v = 0; z.state = 'idle'; }
+    // If another dialogue/overlay owns the screen when she arrives, wait
+    // for it — openDialogue silently drops swallowed calls, which used to
+    // strand her mid-map with flags stuck
+    const openWhenClear = () => {
+      if (!this._zuzkaApproaching) return;
+      if (this.dialogueActive || this.visionActive || this._paused
+        || this._pauseLayer || this._cutsceneActive) {
+        this.time.delayedCall(600, openWhenClear);
+        return;
+      }
+      this._zuzkaStartFirstEncounter();
+    };
+    openWhenClear();
   },
   approachMartaLoudly() {
     if (gameState.regencyFired.marta_loud_midday) return;
@@ -12807,8 +12678,9 @@ Object.assign(GameScene.prototype, {
       });
     }
 
-    // Zuzka's firefly jar glow — flickers independently
-    if (this.zuzkaSprite) {
+    // Zuzka's firefly jar glow — flickers independently, and goes in with her
+    if (this._zuzkaJarGfx && !(this.zuzkaSprite && this.zuzkaSprite.visible)) this._zuzkaJarGfx.clear();
+    if (this.zuzkaSprite && this.zuzkaSprite.visible) {
       if (!this._zuzkaJarGfx) {
         this._zuzkaJarGfx = this.add.graphics();
         this._zuzkaJarGfx.setDepth(997);
@@ -12820,8 +12692,10 @@ Object.assign(GameScene.prototype, {
       if (this._zuzkaJarFlare > 0) this._zuzkaJarFlare -= 16;
       const flareBoost = this._zuzkaJarFlare > 0 ? 1.8 : 1;
       const flick = (0.12 + Math.sin(Date.now() * 0.003) * 0.06 + Math.random() * 0.04) * flareBoost;
+      const zf = this._folkById ? this._folkById('zuzka') : null;
       this._zuzkaJarGfx.fillStyle(PAL.candleLight, flick);
-      this._zuzkaJarGfx.fillCircle(jx, jy, 4);
+      // from behind, the jar itself is out of sight
+      if (!(zf && zf.face.back)) this._zuzkaJarGfx.fillCircle(jx, jy, 4);
       this._zuzkaJarGfx.fillStyle(PAL.warmLight, flick * 0.3);
       this._zuzkaJarGfx.fillCircle(jx, jy, 10);
     }
@@ -13642,22 +13516,8 @@ Object.assign(GameScene.prototype, {
           gameState.firstVillageEntry = true;
           try { saveGame(); } catch (e) {} // after BOTH flags — else the approach replays on reload
           this._zuzkaApproaching = false;
-          // Send her quietly back to the idol base
-          if (this.zuzkaSprite && this._zuzkaApproachOrigin) {
-            this.tweens.add({
-              targets: this.zuzkaSprite,
-              x: this._zuzkaApproachOrigin.x,
-              y: this._zuzkaApproachOrigin.y,
-              duration: 1600,
-              ease: 'Sine.easeInOut',
-              onUpdate: () => {
-                if (this.zuzkaSprite) {
-                  this.zuzkaSprite._sortY = this.zuzkaSprite.y;
-                  this.zuzkaBaseY = this.zuzkaSprite.y;
-                }
-              },
-            });
-          }
+          // Back to the idol, and from now on to her own small errands
+          this.freeFolk('zuzka');
         }, 'simple');
   },
   // Internal: time-of-day in hours [0, 24)
@@ -13983,6 +13843,553 @@ Object.assign(GameScene.prototype, {
       this.showItemNotification('The ' + k.post.label + ' answered back.');
     } else {
       this.showItemNotification('The hill remembers you.');
+    }
+  },
+});
+
+// ═══ VILLAGE ROUTINES — GameScene prototype extension ═══
+// One small engine that lets the people of Wyrdów live their day: walk on
+// their own legs, run errands, go in at night, stop for the noon silence,
+// and notice the player. Every villager is a plain record in FOLK_DAYS
+// below — to change someone's day, change the list, not the engine.
+//
+// The custom of the village decides how it looks:
+//  · Noon and Południca — everybody stops where they stand, head bowed.
+//  · Before the roads are straightened, the village avoids a stranger's
+//    eyes. Afterwards the same people turn and nod.
+//  · Dziadek Józef is not here on purpose. He has not moved in nine years.
+
+// Where the named cast belongs. Their records (BABA, ZUZKA...) follow them
+// as they walk, so "talk to Baba" always works where Baba actually is.
+const FOLK_HOME = {
+  baba:  { x: BABA.cartX,  y: BABA.cartY },
+  zuzka: { x: ZUZKA.cartX, y: ZUZKA.cartY },
+  ezra:  { x: EZRA.cartX,  y: EZRA.cartY },
+  marta: { x: MARTA.cartX, y: MARTA.cartY },
+};
+// In for the night from one hour to another. Nobody leaves on the stroke.
+const nightFrom = (goesIn, comesOut) => (h) => h >= goesIn || h < comesOut;
+
+// secs: how long they stay (shortest, longest). act: what they do there.
+// carry: what is in their hands when they leave. look: a place they face.
+const FOLK_DAYS = {
+  // Slow and heavy. Never more than three tiles from her own door.
+  baba: {
+    pace: 0.72, stepsPerTile: 2.7, door: { x: 17.0, y: 11.2 },
+    inside: nightFrom(20, 6),
+    stops: [
+      { x: 16.5, y: 11.2, secs: [45, 70], act: 'stand' },
+      { x: 18.7, y: 12.7, secs: [11, 16], act: 'stoop' },            // herbs by the ditch
+      { x: 17.5, y: 11.42, secs: [24, 36], act: 'sit' },             // her bench
+      { x: 16.5, y: 11.2, secs: [40, 60], act: 'stand' },
+      { x: 14.7, y: 12.5, secs: [12, 18], act: 'stand', look: { x: 12, y: 24 } }, // who is on the road?
+    ],
+  },
+  // Quick from place to place, then completely still. Always within sight
+  // of the idol: other parts of the game count on her being near it.
+  zuzka: {
+    pace: 1.55, stepsPerTile: 2.4, hop: 2, door: { x: 16.9, y: 11.3 },
+    inside: nightFrom(19.85, 6.25),
+    stops: [
+      { x: 11.5, y: 10.2, secs: [26, 42], act: 'perch' },
+      { x: 13.3, y: 10.4, secs: [0.4, 1], act: 'stand' },
+      { x: 13.2, y: 13.2, secs: [0.4, 1], act: 'stand' },
+      { x: 10.0, y: 13.3, secs: [5, 8], act: 'stand', look: { x: 11.5, y: 11.5 } },
+      { x: 8.7, y: 14.4, secs: [12, 18], act: 'crouch', look: { x: 7.4, y: 15.6 } }, // the chickens
+      { x: 10.2, y: 10.6, secs: [0.4, 1], act: 'stand' },
+      { x: 11.5, y: 10.2, secs: [26, 42], act: 'perch' },
+      { x: 14.3, y: 14.5, secs: [8, 12], act: 'stand', look: { x: 15.5, y: 15.5 } }, // down the well
+    ],
+  },
+  // He mends. Twice a day he straightens his back and looks at the road,
+  // which is to say at everybody's shoes.
+  ezra: {
+    pace: 0.62, stepsPerTile: 3, door: { x: 6.05, y: 6.05 },
+    inside: nightFrom(20.1, 6.1),
+    stops: [
+      { x: 6.5, y: 6.5, secs: [80, 130], act: 'mend' },
+      { x: 8.9, y: 7.6, secs: [10, 15], act: 'stand', look: { x: 12, y: 9 } },
+    ],
+  },
+  // Sorting, then out for more, then sorting. At dawn and dusk she is not
+  // herself and does not move at all (see updateMarta).
+  marta: {
+    pace: 0.85, stepsPerTile: 2.7, door: { x: 3.9, y: 13.2 },
+    inside: nightFrom(20.05, 5.8),
+    atHome: (h) => h < 7 || h >= 18.7,
+    stops: [
+      { x: 4.2, y: 13.5, secs: [40, 60], act: 'sort' },
+      { x: 2.6, y: 15.4, secs: [10, 14], act: 'stoop' },
+      { x: 3.0, y: 17.4, secs: [9, 13], act: 'stoop' },
+      { x: 4.2, y: 13.5, secs: [40, 60], act: 'sort' },
+      { x: 7.0, y: 13.7, secs: [9, 13], act: 'stoop' },
+    ],
+  },
+  // Sweeps before the shuttered inn, then fetches water
+  sweeper: {
+    pace: 0.95, stepsPerTile: 2.7, door: { x: 8.3, y: 10.6 }, carry: 'broom',
+    inside: nightFrom(19.7, 6.05),
+    look: { kind: 'woman', skin: 0xc8a888, top: 0x6a4030, bottom: 0x3a2a34, head: 0x9a8a5a, trim: 0xc8b88c },
+    stops: [
+      { x: 8.6, y: 9.4, secs: [16, 24], act: 'sweep' },
+      { x: 8.5, y: 11.0, secs: [14, 20], act: 'sweep' },
+      { x: 7.1, y: 11.6, secs: [14, 20], act: 'sweep' },
+      { x: 8.0, y: 11.7, secs: [6, 9], act: 'stand', carry: 'bucket' },
+      { x: 14.6, y: 15.4, secs: [7, 9], act: 'draw', carry: 'bucketFull', look: { x: 15.5, y: 15.5 } },
+      { x: 8.0, y: 11.7, secs: [4, 6], act: 'setdown', carry: 'broom' },
+    ],
+  },
+  // Carries from the smith to the healer, walks back light
+  carrier: {
+    pace: 0.88, stepsPerTile: 2.7, door: { x: 17.4, y: 17.3 }, carry: null,
+    inside: nightFrom(20.2, 6.4),
+    look: { kind: 'man', skin: 0xc09078, top: 0x8a5028, bottom: 0x2a1c10, head: 0x6a4828, trim: 0xd0c09a },
+    stops: [
+      { x: 17.4, y: 17.6, secs: [5, 8], act: 'setdown', carry: 'bundle' },
+      { x: 12.6, y: 18.4, secs: [4, 6], act: 'stand' },               // shifts the weight
+      { x: 5.2, y: 17.7, secs: [4, 6], act: 'setdown', carry: null },
+      { x: 5.9, y: 18.3, secs: [9, 14], act: 'stretch' },
+      { x: 9.3, y: 12.6, secs: [12, 18], act: 'stand', look: { x: 8, y: 11 } },
+      { x: 13.4, y: 16.4, secs: [6, 9], act: 'stand', look: { x: 15.5, y: 15.5 } },
+    ],
+  },
+  // Sleeps through the day. Comes out to his stone when the stars do.
+  skywatcher: {
+    pace: 0.6, stepsPerTile: 3, door: { x: 17.0, y: 17.4 },
+    inside: (h) => h >= 5.5 && h < 19.2,
+    look: { kind: 'man', skin: 0xb89878, top: 0x3a4a28, bottom: 0x2a2014, head: null, trim: 0xa89870 },
+    stops: [
+      { x: 14.2, y: 18.3, secs: [90, 160], act: 'gaze' },
+      { x: 13.4, y: 19.2, secs: [10, 16], act: 'gazeStand' },
+    ],
+  },
+};
+
+Object.assign(GameScene.prototype, {
+  // Called before anyone is drawn: the records remember where people had
+  // wandered to before the player went indoors
+  resetFolkAnchors() {
+    [[BABA, 'baba'], [ZUZKA, 'zuzka'], [EZRA, 'ezra'], [MARTA, 'marta']].forEach(([rec, id]) => {
+      rec.cartX = FOLK_HOME[id].x; rec.cartY = FOLK_HOME[id].y;
+    });
+    this._brelHush = false;
+    this._poludnicaHush = false;
+  },
+
+  createFolk() {
+    this._folk = [];
+    const add = (id, sprite, gfx, extra) => {
+      const day = FOLK_DAYS[id];
+      const a = {
+        id, day, sprite, gfx, pos: { x: 0, y: 0 }, state: 'idle', stop: 0, left: 0,
+        path: null, v: 0, steps: 0, carry: day.carry || null, face: { back: false, flip: 1 },
+        drawn: '', seen: 0, nod: 0, order: null, ...extra,
+      };
+      this._folk.push(a);
+      return a;
+    };
+    const quest = () => gameState.babaMetOnce
+      // the player is on the way back to her: she waits where she was left
+      && !(gameState.knotsPlaced >= 5 && !gameState.codexFragmentCollected);
+    add('baba', this.babaSprite, this.babaGfx, { rec: BABA, name: /Baba/, free: quest,
+      draw: (p) => this.drawBabaFrame(p.breath, p) });
+    add('zuzka', this.zuzkaSprite, this.zuzkaGfx, { rec: ZUZKA, name: /Zuzka/,
+      free: () => gameState.zuzkaMetOnce && gameState.firstVillageEntry && !this._zuzkaApproaching,
+      draw: (p) => this.drawZuzkaFrame(p.breath, p) });
+    add('ezra', this.ezraSprite, this.ezraGfx, { rec: EZRA, name: /Ezra/, free: () => true,
+      draw: (p) => this.drawEzraFrame(p.mend, p) });
+    add('marta', this.martaSprite, this.martaGfx, { rec: MARTA, name: /Marta|Ibbur/, free: () => true,
+      draw: (p) => this.drawMartaFrame(p.persona, p.breath, p) });
+    ['sweeper', 'carrier', 'skywatcher'].forEach((id) => {
+      const c = this.add.container(0, 0), g = this.add.graphics();
+      c.add(g);
+      this.objectLayer.add(c);
+      add(id, c, g, { free: () => true, crowd: true,
+        draw: (p) => this.drawVillagerFrame(g, FOLK_DAYS[id].look, p) });
+    });
+    // the sky-watcher's stone waits for him all day
+    const st = this._cartToWorld(14.2, 18.3), stone = this.add.graphics();
+    stone.fillStyle(0x000000, 0.25); stone.fillEllipse(st.x, st.y + 5, 18, 6);
+    stone.fillStyle(0x4c4a52, 1); stone.fillRect(st.x - 7, st.y - 1, 14, 6);
+    stone.fillStyle(0x66646e, 1); stone.fillRect(st.x - 6, st.y - 2, 12, 2);
+    stone._sortY = st.y - 2;
+    this.objectLayer.add(stone);
+
+    // Everyone starts the scene already somewhere in their day
+    const h = gameState.gameHour;
+    this._folk.forEach((a) => this._seatFolk(a, h));
+  },
+
+  // Put someone where the hour says, without walking there
+  _seatFolk(a, h) {
+    a.path = null; a.order = null; a.v = 0;
+    if (a.day.inside(h)) {
+      a.state = 'inside'; a.pos = { ...a.day.door };
+      a.sprite.setVisible(false).setAlpha(1);
+    } else {
+      const home = a.day.atHome && a.day.atHome(h);
+      a.stop = (a.free() && !home) ? Math.floor(h * 2.3 + a.id.length) % a.day.stops.length : 0;
+      const s = a.day.stops[a.stop];
+      // what they would be carrying by now
+      a.carry = a.day.carry || null;
+      for (let i = 0; i < a.stop; i++) if ('carry' in a.day.stops[i]) a.carry = a.day.stops[i].carry;
+      a.pos = { x: s.x, y: s.y };
+      a.state = 'idle';
+      a.left = (s.secs[0] + Math.random() * (s.secs[1] - s.secs[0])) * 1000 * (0.4 + Math.random() * 0.6);
+      a.sprite.setVisible(true).setAlpha(1);
+    }
+    this._placeFolk(a);
+    this._drawFolk(a, 0);
+  },
+
+  _folkById(id) { return (this._folk || []).find((a) => a.id === id); },
+
+  // Send someone somewhere for a scene. They keep still afterwards until
+  // freeFolk() or the scene lets the village go.
+  sendFolk(id, to, { pace = null, done = null } = {}) {
+    const a = this._folkById(id);
+    if (!a) { if (done) done(); return; }
+    a.sprite.setVisible(true).setAlpha(1);
+    a.order = { pace: pace || a.day.pace, done, arrived: false };
+    a.path = this._findPath(a.pos, to);
+    a.state = 'walk';
+  },
+  freeFolk(id) {
+    const a = this._folkById(id);
+    if (!a) return;
+    a.order = null; a.path = null; a.v = 0; a.state = 'idle'; a.left = 0;
+    a.stop = a.day.stops.length - 1;                 // next stop is home
+  },
+
+  // The Regency is in the village: the street empties, quietly
+  hushVillage(on) {
+    this._brelHush = on;
+    if (!on) this._folk.forEach((a) => this._seatFolk(a, gameState.gameHour));
+  },
+
+  _placeFolk(a) {
+    const w = this._cartToWorld(a.pos.x, a.pos.y);
+    a.sprite.x = w.x; a.sprite.y = w.y; a.sprite._sortY = w.y;
+    if (a.rec) { a.rec.cartX = a.pos.x; a.rec.cartY = a.pos.y; }
+    if (a.id === 'baba') this.babaBaseY = w.y;
+    if (a.id === 'zuzka') this.zuzkaBaseY = w.y;
+  },
+  // Which way a body turns for a direction on the map. The village is seen
+  // aslant, so four map directions become front/back and left/right.
+  _turnFolk(a, dx, dy) {
+    const sx = dx - dy, sy = dx + dy;
+    if (Math.abs(sx) + Math.abs(sy) < 0.01) return;
+    a.face.back = sy < -0.12 * Math.hypot(sx, sy);
+    if (Math.abs(sx) > 0.15 * Math.hypot(sx, sy)) a.face.flip = sx < 0 ? -1 : 1;
+  },
+
+  updateFolk(time, delta) {
+    if (!this._folk) return;
+    if (this._paused || this._pauseLayer) return;
+    const dt = Math.min(delta, 100), h = gameState.gameHour;
+    const still = this._poludnicaHush || (isTimeWindow('noon') && !this._brelHush);
+    let moved = false;
+    for (const a of this._folk) {
+      if (a.state === 'gone') continue;
+      const px = this.playerCartX - a.pos.x, py = this.playerCartY - a.pos.y;
+      const near = Math.hypot(px, py);
+      const talking = (this.dialogueActive && a.name && a.name.test(this.dialogueSpeaker || ''))
+        || (a.id === 'marta' && this._martaSpeaking);
+
+      // ── Noon: whoever is out stays out, exactly where they are ──
+      if (still && !a.order) {
+        a.v = 0;
+        this._drawFolk(a, time, { bow: !talking, still: true });
+        continue;
+      }
+
+      // ── In at night, out in the morning ──
+      const wantIn = !a.order && (a.day.inside(h) || (this._brelHush && (a.crowd || a.id === 'marta')));
+      if (wantIn && a.state !== 'inside' && !a.goingIn && !talking) {
+        a.goingIn = true; a.path = this._findPath(a.pos, a.day.door); a.state = 'walk';
+      } else if (!wantIn && a.state === 'inside' && !this._brelHush) {
+        a.pos = { ...a.day.door }; a.stop = 0; a.state = 'walk'; a.goingIn = false;
+        a.carry = a.day.carry || null;
+        a.path = this._findPath(a.pos, a.day.stops[0]);
+        a.sprite.setVisible(true).setAlpha(0);
+        this.tweens.add({ targets: a.sprite, alpha: 1, duration: 500 });
+      }
+      if (a.state === 'inside') continue;
+
+      const free = a.free(), sHome = a.day.atHome && a.day.atHome(h);
+      let hold = talking;
+
+      // ── Noticing the player ──
+      let shy = false;
+      if (!a.order && !this._cutsceneActive) {
+        if (a.crowd) {
+          const friend = gameState.questComplete;
+          if (near < 2.4) {
+            if (!friend) shy = true;
+            else if (time > a.seen) { a.nod = 900; a.seen = time + 25000; }
+          }
+          if (a.nod > 0) { a.nod -= dt; hold = true; }
+        } else if (!a.goingIn && near < (a.rec.interactRadius || 2) + 0.2) {
+          // named folk stop and wait to be spoken to, but not for ever
+          a.wait = (a.wait || 0) + dt;
+          if (a.wait < 12000) hold = true;
+        } else if (near > 3.2) a.wait = 0;
+      }
+
+      if (a.state === 'walk') {
+        // someone in the way: the later one in the list lets the other pass
+        let yields = false;
+        if (!a.order && a.path && a.path.length) {
+          const t = a.path[0], tx = t.x - a.pos.x, ty = t.y - a.pos.y;
+          for (const o of this._folk) {
+            if (o === a) break;
+            const ox = o.pos.x - a.pos.x, oy = o.pos.y - a.pos.y;
+            if (o.sprite.visible && Math.hypot(ox, oy) < 0.75 && ox * tx + oy * ty > 0) yields = true;
+          }
+          a.yield = yields ? (a.yield || 0) + dt : 0;
+          if (a.yield > 1800) yields = false;
+        }
+        const stop = hold || yields;
+        this._walkFolk(a, dt, stop, shy ? 1.3 : 1);
+        moved = true;
+        if (stop && a.v === 0 && (talking || a.nod > 0 || !a.crowd) && near < 3.2) this._turnFolk(a, px, py);
+      } else if (!a.order) {
+        const s = a.day.stops[a.stop];
+        const keep = !free || sHome;
+        if (keep && a.stop !== 0 && !hold) {
+          a.stop = 0; a.path = this._findPath(a.pos, a.day.stops[0]); a.state = 'walk';
+        } else if (!keep && !hold) {
+          a.left -= dt;
+          if (a.left <= 0) {
+            if ('carry' in s) a.carry = s.carry;
+            a.stop = (a.stop + 1) % a.day.stops.length;
+            a.path = this._findPath(a.pos, a.day.stops[a.stop]); a.state = 'walk';
+          }
+        }
+        // Where they look while they stand
+        if (a.state === 'idle') {
+          if (shy) this._turnFolk(a, -px, -py);                         // eyes elsewhere
+          else if (hold || (!a.crowd && near < 3)) this._turnFolk(a, px, py);
+          else if (s.look) this._turnFolk(a, s.look.x - a.pos.x, s.look.y - a.pos.y);
+          else a.face.back = false;
+        }
+      } else if (near < 6 && !this._cutsceneActive) this._turnFolk(a, px, py);
+
+      this._drawFolk(a, time, { shy, hold, near });
+    }
+    // The main loop only sorts who stands in front of whom outside talks
+    if (moved && (this.dialogueActive || this.visionActive)) this.sortObjects();
+  },
+
+  // Feet on the ground: speed builds up and dies away, and every step
+  // covers the same distance, so nobody slides
+  _walkFolk(a, dt, stop, hurry) {
+    const s = dt / 1000, pace = (a.order ? a.order.pace : a.day.pace) * hurry
+      * (this._brelHush && !a.order ? 1.7 : 1);
+    let rest = 0, p = a.pos;
+    for (const w of a.path) { rest += Math.hypot(w.x - p.x, w.y - p.y); p = w; }
+    const want = stop ? 0 : Math.min(pace, Math.sqrt(2 * 2.2 * rest) + 0.06);
+    a.v += Phaser.Math.Clamp(want - a.v, -4.5 * s, 2.4 * s);
+    if (stop && a.v < 0.05) a.v = 0;
+    let go = a.v * s;
+    a.steps += go * a.day.stepsPerTile;
+    while (go > 0 && a.path.length) {
+      const w = a.path[0], dx = w.x - a.pos.x, dy = w.y - a.pos.y, d = Math.hypot(dx, dy);
+      if (d > 0.02) this._turnFolk(a, dx, dy);
+      if (d <= go) { a.pos = { x: w.x, y: w.y }; a.path.shift(); go -= d; }
+      else { a.pos = { x: a.pos.x + dx / d * go, y: a.pos.y + dy / d * go }; go = 0; }
+    }
+    this._placeFolk(a);
+    if (a.path.length) return;
+    // ── Arrived ──
+    a.v = 0; a.state = 'idle';
+    if (a.order) {
+      if (!a.order.arrived) { a.order.arrived = true; if (a.order.done) a.order.done(); }
+    } else if (a.goingIn) {
+      a.goingIn = false; a.state = 'inside';
+      this.tweens.add({ targets: a.sprite, alpha: 0, duration: 450,
+        onComplete: () => { if (a.state === 'inside') a.sprite.setVisible(false).setAlpha(1); } });
+    } else {
+      const st = a.day.stops[a.stop];
+      a.left = (st.secs[0] + Math.random() * (st.secs[1] - st.secs[0])) * 1000;
+      a.face.back = false;
+    }
+  },
+
+  // Decide the pose; redraw only when it differs from the one on screen
+  _drawFolk(a, time, { shy = false, bow = false, still = false, hold = false, near = 99 } = {}) {
+    const walking = a.state === 'walk' && a.v > 0.05;
+    const act = (a.state === 'idle' && !a.order) ? a.day.stops[a.stop].act : 'stand';
+    const p = {
+      step: walking ? Math.floor(a.steps * 2) % 4 : null,
+      back: a.face.back, carry: a.carry, breath: 0, act: 'stand',
+      bow: bow || a.nod > 200, frame: 0, away: shy,
+    };
+    if (!walking) {
+      const busy = !shy && !hold && !still;
+      p.act = busy || ['perch', 'mend', 'sort', 'sit', 'gaze'].includes(act) ? act : 'stand';
+      if (!still) p.breath = Math.floor(time / (a.id === 'baba' ? 1600 : 1250) + a.id.length * 0.37) % 2;
+      if (busy) p.frame = Math.floor(time / (act === 'sweep' ? 170 : 420)) % 8;
+    }
+    // Seated work faces us, whatever the head is doing
+    if (['perch', 'mend', 'sort', 'sit', 'gaze'].includes(p.act)) p.back = false;
+    if (a.id === 'ezra') {
+      const slot = Math.floor(time / 700);
+      // pull, pull, pull — and now and then he holds the boot to the light
+      p.mend = still || walking ? 0 : slot % 3;
+      p.up = !walking && p.act === 'mend' && !still && (hold || near < 2.6);
+      p.light = p.act === 'mend' && !p.up && !still && slot % 40 > 33;
+      p.away = a.stop !== 0 || walking || a.goingIn;               // not on his stool
+      p.boots = a.goingIn || (a.state === 'walk' && a.pos.y < 6.5 && a.stop === 0);
+      if (this.ezraBootsGfx) this.ezraBootsGfx.setVisible(!!(p.away && !p.boots));
+    }
+    if (a.id === 'marta') {
+      const ib = isTimeWindow('dawn') || isTimeWindow('dusk') || gameState.iburActive;
+      p.persona = ib && p.act === 'sort' ? 'ibbur' : 'marta';
+      p.seated = p.act === 'sort';
+    }
+    const flip = p.act === 'mend' || p.act === 'sort' ? 1 : a.face.flip;
+    const key = JSON.stringify(p) + flip;
+    if (key !== a.drawn) {
+      a.drawn = key;
+      a.draw(p);
+      a.gfx.scaleX = flip;
+    }
+  },
+
+  // Where the two feet are in each walking frame: how far forward (dx) and
+  // how high off the ground (lift). Forward is always to the right; the
+  // picture is mirrored for the other way. One cycle for the whole village.
+  _folkFeet(step, back) {
+    if (step === null || step === undefined) return [{ dx: 0, lift: 0 }, { dx: 0, lift: 0 }];
+    if (step % 2 === 0) return [{ dx: -1, lift: back ? 0 : 2 }, { dx: 1, lift: back ? 1 : 0 }]; // stride
+    return step === 1 ? [{ dx: 1, lift: 0 }, { dx: -1, lift: 2 }]                               // passing
+      : [{ dx: 1, lift: 2 }, { dx: -1, lift: 0 }];
+  },
+
+  // ── THE VILLAGERS' BODIES ────────────────────────────────────────
+  // Same height and pixel language as the named cast. pose.step is one of
+  // four walking frames: stride, pass, other stride, pass.
+  drawVillagerFrame(g, look, p) {
+    g.clear();
+    const shade = (col, f) => {
+      const c = (n) => Math.max(0, Math.min(255, Math.round(((col >> n) & 0xff) * f)));
+      return (c(16) << 16) | (c(8) << 8) | c(0);
+    };
+    let ox = 0, oy = 0;
+    const px = (x, y, w, h, color, a = 1) => { g.fillStyle(color, a); g.fillRect(x + ox, y + oy, w, h); };
+    const { skin, top, bottom, head, trim } = look, woman = look.kind === 'woman';
+    const st = p.step, walk = st !== null;
+    const swing = walk ? [1, 0, -1, 0][st] : 0, pass = walk && st % 2 === 1;
+    const sit = p.act === 'gaze', low = p.act === 'setdown' && p.frame % 4 < 2 ? 4 : 0;
+    const boot = 0x21160d, bootHi = 0x38271a;
+
+    g.fillStyle(0x000000, 0.25); g.fillEllipse(0, 6, woman ? 18 : 16, 5);
+
+    // ── Legs ──
+    if (sit) {
+      px(-5, 0, 4, 3, shade(bottom, 1.2)); px(1, 0, 4, 3, shade(bottom, 1.2));
+      px(-5, 2, 3, 3, bottom); px(2, 2, 3, 3, bottom);
+      px(-6, 4, 4, 2, boot); px(2, 4, 4, 2, boot);
+    } else {
+      const feet = this._folkFeet(st, p.back);
+      [-4, 1].forEach((hip, i) => {
+        const { dx, lift } = feet[i];
+        if (!woman) {
+          px(hip + dx, -7 + low, 3, 11 - lift - low, bottom);
+          px(hip + dx + 2, -7 + low, 1, 11 - lift - low, shade(bottom, 0.7));
+        }
+        px(hip + dx * 2, 4 - lift, 4, 2, boot); px(hip + dx * 2, 4 - lift, 4, 1, bootHi, 0.8);
+      });
+    }
+    oy = (sit ? 5 : low) - (pass || (!walk && p.breath) ? 1 : 0);
+    ox = p.act === 'sweep' ? [0, 1, 1, 1, 0, -1, -1, 0][p.frame] : 0;
+
+    // ── Body ──
+    if (woman) {
+      const sw = walk ? swing : 0;
+      px(-6, -8, 12, 5, bottom); px(-7, -4, 14, 4, bottom); px(-8 + sw, -1, 16, 4 - oy, bottom);
+      px(-8 + sw, 2 - oy, 16, 1, shade(bottom, 1.5));
+      px(-3, -7, 1, 9, shade(bottom, 0.7)); px(3, -7, 1, 9, shade(bottom, 0.7));
+      if (!p.back) { px(-4, -9, 8, 9, trim); px(-4, -1, 8, 1, shade(trim, 0.75)); px(-1, -8, 1, 8, shade(trim, 0.88)); }
+    }
+    px(-6, -20, 12, 12, top); px(-6, -20, 1, 12, shade(top, 1.3)); px(5, -19, 1, 11, shade(top, 0.7));
+    px(-5, -9, 10, 1, shade(top, 0.72));
+    if (!woman) { px(-6, -9, 12, 2, 0x7a5a30); px(-1, -9, 2, 2, 0xa8834a); px(-6, -7, 12, 2, shade(top, 0.85)); }
+    if (p.back) { px(-1, -19, 1, 9, shade(top, 0.8)); }
+    else {
+      px(-3, -20, 6, 1, trim); px(-1, -19, 2, 2, shade(trim, 0.85));
+      px(-1, -16, 1, 1, 0xc8922a); px(-1, -13, 1, 1, 0xc8922a);
+    }
+
+    // ── Arms ──
+    const arm = (x, dy, dx = 0) => {
+      px(x + dx, -19, 3, 6, top); px(x + dx, -14 + dy, 3, 4, shade(top, x < 0 ? 1.12 : 0.82));
+      px(x + dx, -10 + dy, 3, 1, trim, 0.8); px(x + dx, -9 + dy, 3, 2, skin);
+    };
+    const both = p.carry === 'broom' && !walk;
+    if (p.act === 'stretch' && p.frame < 5) {           // hands at the small of the back
+      px(-8, -19, 3, 7, top); px(5, -19, 3, 7, top); px(-7, -13, 3, 3, shade(top, 0.8)); px(4, -13, 3, 3, shade(top, 0.8));
+    } else if (p.act === 'draw') {                      // hand over hand on the rope
+      const k = p.frame % 2 ? 2 : 0;
+      px(4, -20, 6, 3, top); px(10, -20 + k, 2, 3, skin); px(4, -16, 5, 3, shade(top, 0.8)); px(9, -15 - k, 2, 3, skin);
+    } else if (low) { arm(-8, 4); arm(5, 4); }
+    else if (p.carry === 'bundle') { arm(-8, walk ? swing : 0); px(5, -21, 3, 5, top); px(5, -24, 3, 3, skin); }
+    else if (both) { arm(-7, -2, 1); arm(4, -3); }
+    else { arm(-8, walk ? -swing : 0, walk && swing > 0 ? 1 : 0); arm(5, walk ? swing : 0, walk && swing < 0 ? -1 : 0); }
+
+    // ── What they carry ──
+    if (p.carry === 'bundle' && !low) {
+      px(3, -32, 13, 9, 0x8a6a3a); px(3, -32, 13, 1, 0xa88850); px(3, -24, 13, 1, 0x5a4424); px(6, -32, 1, 9, 0x4a3020); px(12, -32, 1, 9, 0x4a3020);
+    }
+    if (p.carry === 'bucket' || p.carry === 'bucketFull') {
+      const by = -7 + (walk ? swing : 0);
+      px(6, by, 1, 3, 0x6a6a72); px(4, by + 3, 6, 6, 0x6a4a2a); px(4, by + 4, 6, 1, 0x8a8a92); px(4, by + 7, 6, 1, 0x8a8a92);
+      if (p.carry === 'bucketFull') { px(5, by + 3, 4, 1, 0x7a9ab8); }
+    }
+    if (p.carry === 'broom') {
+      const sweep = p.act === 'sweep' ? [-5, -2, 2, 6, 8, 5, 1, -3][p.frame] : 5;
+      if (walk) {                                       // over the shoulder
+        g.lineStyle(1.5, 0x7a5a2c, 1); g.beginPath(); g.moveTo(6 + ox, -11 + oy); g.lineTo(-5, -31 + oy); g.strokePath();
+        px(-9, -36, 6, 6, 0xa88a4a); px(-9, -36, 6, 1, 0xc8a860);
+      } else {
+        g.lineStyle(1.5, 0x7a5a2c, 1); g.beginPath(); g.moveTo(6 + ox, -17 + oy); g.lineTo(4 + sweep, 1); g.strokePath();
+        g.fillStyle(0xa88a4a, 1); g.fillTriangle(4 + sweep, -1, sweep + 0.5, 6, sweep + 8, 6);
+        g.fillStyle(0xc8a860, 1); g.fillRect(sweep + 1, 4, 6, 1);
+        if (p.act === 'sweep' && (p.frame === 3 || p.frame === 4)) {   // a little dust
+          g.fillStyle(0xb8a078, 0.35); g.fillCircle(sweep + 11, 4, 2); g.fillCircle(sweep + 14, 2, 1.3);
+        }
+      }
+    }
+
+    // ── Head ──
+    const up = p.act === 'gaze' || p.act === 'gazeStand';
+    const hy = p.bow ? 1 : (up ? -1 : 0);
+    oy += hy;
+    px(-2, -21, 4, 2, shade(skin, 0.75));
+    px(-4, -29, 9, 8, skin); px(4, -28, 1, 6, shade(skin, 1.12)); px(-4, -22, 9, 1, shade(skin, 0.8));
+    const face = !p.back;
+    if (face) {
+      const lx = walk || p.act === 'draw' ? 1 : 0;      // looks where it is going
+      if (p.bow) { px(-3 + lx, -25, 3, 1, 0x3a2a20); px(2 + lx, -25, 3, 1, 0x3a2a20); }
+      else {
+        px(-3 + lx, -27 + (up ? -1 : 0), 2, 2, 0x1a1a20); px(2 + lx, -27 + (up ? -1 : 0), 2, 2, 0x1a1a20);
+        px(-3 + lx, -27 + (up ? -1 : 0), 1, 1, 0xd8d0b8, 0.7); px(2 + lx, -27 + (up ? -1 : 0), 1, 1, 0xd8d0b8, 0.7);
+      }
+      px(0 + lx, -25, 1, 2, shade(skin, 0.8)); px(-1 + lx, -23, 3, 1, shade(skin, 0.62));
+    }
+    if (woman) {                                        // kerchief, knotted behind
+      px(-5, -32, 11, 5, head); px(-4, -33, 9, 1, shade(head, 1.2)); px(-5, -28, 1, 5, head); px(5, -28, 1, 5, head);
+      if (!face) { px(-5, -28, 11, 6, head); px(-3, -22, 7, 2, shade(head, 0.85)); px(-1, -20, 3, 3, shade(head, 0.75)); }
+      else px(-4, -28, 9, 1, shade(head, 0.8));
+      for (let i = -4; i <= 4; i += 4) px(i, -30, 1, 1, 0xb0342a);
+    } else if (head !== null) {
+      px(-5, -31, 11, 3, head); px(-4, -33, 9, 2, head); px(-4, -33, 9, 1, shade(head, 1.25)); px(-6, -29, 13, 1, shade(head, 1.1));
+      if (!face) { px(-4, -28, 9, 4, 0x33251a); }
+      else { px(-4, -28, 1, 3, 0x33251a); px(4, -28, 1, 2, 0x33251a); }
+    } else {                                            // bare grey head, looking up
+      px(-4, -31, 9, 3, 0x8a8478); px(-4, -31, 9, 1, 0xa8a294); px(-5, -29, 1, 4, 0x8a8478); px(5, -29, 1, 4, 0x8a8478);
+      if (!face) px(-4, -29, 9, 6, 0x8a8478); else px(-3, -23, 7, 2, 0x9a9486);
     }
   },
 });

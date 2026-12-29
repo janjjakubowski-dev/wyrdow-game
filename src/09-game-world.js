@@ -1404,8 +1404,9 @@ Object.assign(GameScene.prototype, {
       });
     }
 
-    // Zuzka's firefly jar glow — flickers independently
-    if (this.zuzkaSprite) {
+    // Zuzka's firefly jar glow — flickers independently, and goes in with her
+    if (this._zuzkaJarGfx && !(this.zuzkaSprite && this.zuzkaSprite.visible)) this._zuzkaJarGfx.clear();
+    if (this.zuzkaSprite && this.zuzkaSprite.visible) {
       if (!this._zuzkaJarGfx) {
         this._zuzkaJarGfx = this.add.graphics();
         this._zuzkaJarGfx.setDepth(997);
@@ -1417,8 +1418,10 @@ Object.assign(GameScene.prototype, {
       if (this._zuzkaJarFlare > 0) this._zuzkaJarFlare -= 16;
       const flareBoost = this._zuzkaJarFlare > 0 ? 1.8 : 1;
       const flick = (0.12 + Math.sin(Date.now() * 0.003) * 0.06 + Math.random() * 0.04) * flareBoost;
+      const zf = this._folkById ? this._folkById('zuzka') : null;
       this._zuzkaJarGfx.fillStyle(PAL.candleLight, flick);
-      this._zuzkaJarGfx.fillCircle(jx, jy, 4);
+      // from behind, the jar itself is out of sight
+      if (!(zf && zf.face.back)) this._zuzkaJarGfx.fillCircle(jx, jy, 4);
       this._zuzkaJarGfx.fillStyle(PAL.warmLight, flick * 0.3);
       this._zuzkaJarGfx.fillCircle(jx, jy, 10);
     }

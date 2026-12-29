@@ -359,22 +359,8 @@ Object.assign(GameScene.prototype, {
           gameState.firstVillageEntry = true;
           try { saveGame(); } catch (e) {} // after BOTH flags — else the approach replays on reload
           this._zuzkaApproaching = false;
-          // Send her quietly back to the idol base
-          if (this.zuzkaSprite && this._zuzkaApproachOrigin) {
-            this.tweens.add({
-              targets: this.zuzkaSprite,
-              x: this._zuzkaApproachOrigin.x,
-              y: this._zuzkaApproachOrigin.y,
-              duration: 1600,
-              ease: 'Sine.easeInOut',
-              onUpdate: () => {
-                if (this.zuzkaSprite) {
-                  this.zuzkaSprite._sortY = this.zuzkaSprite.y;
-                  this.zuzkaBaseY = this.zuzkaSprite.y;
-                }
-              },
-            });
-          }
+          // Back to the idol, and from now on to her own small errands
+          this.freeFolk('zuzka');
         }, 'simple');
   },
   // Internal: time-of-day in hours [0, 24)

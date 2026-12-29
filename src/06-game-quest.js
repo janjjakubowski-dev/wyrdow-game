@@ -622,7 +622,8 @@ Object.assign(GameScene.prototype, {
     // Cutscene lock — blocks pause/journal/observation/interactions so
     // her single 13s appearance can't be hidden behind an overlay
     this._cutsceneActive = true;
-    this.time.delayedCall(13500, () => { this._cutsceneActive = false; });
+    this._poludnicaHush = true;                  // the whole village stands still for her
+    this.time.delayedCall(13500, () => { this._cutsceneActive = false; this._poludnicaHush = false; });
     // She appears at the idol, wherever the last knot was tied — so the
     // camera goes to her, and comes home once she has dissolved
     this.focusCamera({ x: this.idolScreenX, y: this.idolScreenY, dy: -18, zoom: 1.4 });
@@ -833,6 +834,9 @@ Object.assign(GameScene.prototype, {
     const mode = gameState.brelMode || 'neutral';
     this._brelMode = mode;
     this._brelDoorsKnocked = 0;
+    // Nobody calls out. The street simply empties.
+    this.hushVillage(true);
+    if (this.babaSprite && this.babaSprite.visible) this.sendFolk('baba', FOLK_HOME.baba);
 
     // Every tune sinks under the scene (see MusicManager.beginOfficerScene)
     if (typeof music !== 'undefined') music.beginOfficerScene();
@@ -1150,14 +1154,62 @@ Object.assign(GameScene.prototype, {
         5000,
         () => {
           scene.tweens.add({ targets: officer, scaleX: 1, duration: 200 });
-          setTimeout(() => scene.brelKnockDoors(), 1000);
+          setTimeout(() => scene.brelNoticesPlayer(() => scene.brelKnockDoors()), 1000);
         }
       );
     }, 2200);
-
-    // Allow optional player interaction during this beat
-    scene._brelInteractable = true;
-    scene._brelInteractDeadline = Date.now() + 12000;
+  },
+  // ── STEP 6b: He looks down the south road, at you ────────────────
+  // Optional: answer him, or let him wait. Silence is an answer too, and
+  // he goes on to the doors either way.
+  brelNoticesPlayer(done) {
+    const scene = this;
+    const officer = this.officerSprite;
+    if (!officer) { done(); return; }
+    // He stops a little further off than a friend would
+    const to = { x: this.playerCartX, y: Math.max(CENTER + 3, this.playerCartY - 2.6) };
+    this.drawPlayerFrame(this.walkBob || 0, 'ne'); // you turn to him
+    this.walkCharacter(officer, to, {
+      speed: 2.1,
+      onDone: () => {
+        const mid = scene._cartToWorld((to.x + scene.playerCartX) / 2, (to.y + scene.playerCartY) / 2);
+        scene.focusCamera({ x: mid.x, y: mid.y, dy: -4, zoom: 1.3 });
+        scene.drawPlayerFrame(scene.walkBob || 0, 'ne');
+        const at = scene._cartToWorld(scene.playerCartX, scene.playerCartY);
+        const prompt = scene.add.text(at.x, at.y - 46, '[E] Answer him', {
+          fontFamily: 'Georgia, serif', fontSize: '11px',
+          color: '#e8d8a8', stroke: '#111111', strokeThickness: 3, align: 'center',
+        }).setOrigin(0.5, 1).setDepth(1245).setAlpha(0);
+        scene.tweens.add({ targets: prompt, alpha: 1, duration: 500 });
+        scene._brelInteractable = true;
+        let waited = 0, over = false;
+        const finish = () => {
+          over = true;
+          prompt.destroy(); listen.remove();
+          scene._brelInteractable = false;
+        };
+        const moveOn = () => {
+          scene.focusCamera({ follow: officer, dy: -14, zoom: 1.15 });
+          setTimeout(done, 500);
+        };
+        const listen = scene.time.addEvent({ delay: 30, loop: true, callback: () => {
+          // On a slow computer a timer can ring once more after it is
+          // cancelled; without this he would start his rounds twice
+          if (over) return;
+          waited += 30;
+          if (Phaser.Input.Keyboard.JustDown(scene.interactKey)) {
+            finish();
+            scene.openBrelDialogue(moveOn);
+          } else if (waited > 9000) {
+            finish();
+            // He writes something down all the same
+            scene.tweens.add({
+              targets: officer, y: officer.y - 1, duration: 170, yoyo: true, repeat: 3, onComplete: moveOn,
+            });
+          }
+        } });
+      },
+    });
   },
   // ── STEP 7: Brel knocks on doors ─────────────────────────────────
   brelKnockDoors() {
@@ -1165,7 +1217,6 @@ Object.assign(GameScene.prototype, {
     const officer = this.officerSprite;
     if (!officer) { this.brelClosingWideShot(); return; }
     const mode = this._brelMode || 'neutral';
-    scene._brelInteractable = false;
 
     // Doorsteps, not doorways: tiles he can actually stand on
     const houses = [
@@ -1499,7 +1550,7 @@ Object.assign(GameScene.prototype, {
         const home = scene._cartToWorld(scene.playerCartX, scene.playerCartY);
         scene.cameras.main.setScroll(
           home.x - scene.cameras.main.width / 2, home.y - scene.cameras.main.height / 2);
-        if (scene._restoreZuzka) scene._restoreZuzka();
+        scene.hushVillage(false);                // everyone back to their day
         // Brel has filed his report and gone; he used to stay standing in the
         // village like a post until the page was reloaded
         if (scene.officerSprite) { scene.officerSprite.destroy(); scene.officerSprite = null; }

@@ -366,6 +366,7 @@ Object.assign(GameScene.prototype, {
     this.hideChoices();
 
     // Splice the response lines into dialogueLines right after this choice
+    if (chosen.attention) adjustAttention(...chosen.attention);
     const insertAt = this.dialogueIndex + 1;
     this.dialogueLines.splice(insertAt, 0, ...chosen.response);
 
@@ -706,36 +707,24 @@ Object.assign(GameScene.prototype, {
     this.dialogueLines = [];
     this.dialogueIndex = 0;
   },
-  // ── Optional player interaction with Brel ────────────────────────
-  tryBrelDialogue() {
-    if (!this._brelInteractable || this.dialogueActive) return false;
-    const officer = this.officerSprite;
-    if (!officer) return false;
-    // Distance check
-    const px = this.player.x, py = this.player.y;
-    const d = Math.hypot(px - officer.x, py - officer.y);
-    if (d > 6 * TILE_W) return false;
-    this._brelInteractable = false;
-    const scene = this;
-    const mode = this._brelMode || 'neutral';
-    const extra = mode === 'high'
-      ? '\n\n"And the marsh road. And the inn door. We do notice."'
-      : '';
+  // ── BREL SPEAKS TO YOU ───────────────────────────────────────────
+  // Called from brelNoticesPlayer (06). What you say is remembered by the
+  // Regency, not by him: it moves the hidden attention score.
+  openBrelDialogue(onClose) {
+    const high = (this._brelMode || 'neutral') === 'high';
     this.openDialogue('Officer Brel', [
-      'Officer Brel turns. His pen hovers.',
-      '"Good afternoon. A moment of your time?"' + extra,
-    ], () => {
-      this.showDialogueChoices([
-        { text: 'Just passing through.', onSelect: () => { adjustAttention(0, 'brel_passing'); } },
-        { text: "I haven't noticed anything unusual.", onSelect: () => { adjustAttention(1, 'brel_lie'); } },
-        { text: '... (say nothing)', onSelect: () => {
-          adjustAttention(-1, 'brel_silence');
-          // 4s pause beat
-          setTimeout(() => {}, 4000);
-        }},
-      ]);
-    });
-    return true;
+      '>Officer Brel turns. His pen hovers.',
+      'Good afternoon. A moment of your time?',
+      ...(high ? ['And the marsh road. And the inn door. We do notice.'] : []),
+      { type: 'choice', options: [
+        { label: 'Just passing through.', attention: [0, 'brel_passing'],
+          response: ['>He writes. It takes longer than three words should.'] },
+        { label: "I haven't noticed anything unusual.", attention: [1, 'brel_lie'],
+          response: ['>He underlines something that was already on the page.'] },
+        { label: '... (say nothing)', attention: [-1, 'brel_silence'],
+          response: ['>The pen waits. It is very good at waiting. Then he turns the page.'] },
+      ] },
+    ], onClose, 'simple');
   },
   tryEzraInteraction() {
     // Indoors after dusk — no one to talk to at the empty stool

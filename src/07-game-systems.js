@@ -446,14 +446,12 @@ Object.assign(GameScene.prototype, {
         }
         this.openDialogue('Baba Elżbieta', babaLines, branch.onClose, 'ornate');
       }
-    } else if (zuzkaDist <= ZUZKA.interactRadius
+    } else if (zuzkaDist <= ZUZKA.interactRadius && !markerInReach
       && this.zuzkaSprite && this.zuzkaSprite.visible) {
       // (visibility check: during the closing scene she walks into Baba's
       // house — the prompt used to let you talk to an invisible Zuzka)
       // Fallback: player reached Zuzka before her auto-approach completed
-      if (this._zuzkaApproaching || this._zuzkaApproachQueued) {
-        this.cancelZuzkaApproach();
-      }
+      if (this._zuzkaApproaching) { this.zuzkaArrives(); return; }
       const iso = cartToIso(ZUZKA.cartX, ZUZKA.cartY);
       this.interactPrompt.setText('[E] Talk to Zuzka');
       this.interactPrompt.setPosition(
@@ -475,9 +473,11 @@ Object.assign(GameScene.prototype, {
         }
         this.openDialogue('Zuzka', zuzkaLines, branch.onClose, 'simple');
       }
-    } else if (this.tryEzraInteraction()) {
+    } else if (!markerInReach && this.tryEzraInteraction()) {
       // handled
-    } else if (!this.handleMarkerInteraction()) {
+    } else if (!this.handleMarkerInteraction() && !this._sidePrompt) {
+      // (this used to hide Marta's and Józef's prompts in the same frame
+      // they were shown, so nobody ever saw them)
       this.interactPrompt.setVisible(false);
     }
   },
@@ -498,7 +498,8 @@ Object.assign(GameScene.prototype, {
         text: "The copper bells haven't moved. But they're warm — warmer than the air around them." },
       { id: 'dead_tree',  x: MAP_SIZE - 4,    y: 3,            r: 2,
         text: "The roots go deeper than they should for a dead tree. The earth around them is slightly disturbed — recently, and carefully." },
-      { id: 'zuzka',      x: ZUZKA.cartX,     y: ZUZKA.cartY,  r: 2,
+      { id: 'zuzka',      get x() { return ZUZKA.cartX; }, get y() { return ZUZKA.cartY; }, r: 2, // she moves
+        requires: () => this.zuzkaSprite && this.zuzkaSprite.visible,
         text: "One firefly in the jar is slightly brighter than the others. It pulses in the same rhythm as the mark on your hand." },
       { id: 'marsh_edge', x: CENTER - 0.5,    y: MAP_SIZE - 3, r: 2,
         text: "The grass at the road's edge is flattened in a direction that leads away from the village. Not by wind — by someone moving quickly." },
@@ -721,9 +722,9 @@ Object.assign(GameScene.prototype, {
     // ── Crossroads linger (visible mark, no NPCs nearby) ──
     if (!gameState.regencyFired.crossroads_linger) {
       const dCenter = Math.hypot(px - (CENTER - 0.5), py - (CENTER - 0.5));
-      const dBaba = Math.hypot(px - BABA.cartX, py - BABA.cartY);
-      const dZuzka = (typeof ZUZKA !== 'undefined')
-        ? Math.hypot(px - ZUZKA.cartX, py - ZUZKA.cartY) : 999;
+      // (measured to where they belong, so an errand does not change the rule)
+      const dBaba = Math.hypot(px - FOLK_HOME.baba.x, py - FOLK_HOME.baba.y);
+      const dZuzka = Math.hypot(px - FOLK_HOME.zuzka.x, py - FOLK_HOME.zuzka.y);
       const npcNear = dBaba < 5 || dZuzka < 5;
       if (dCenter < 1.8 && !anyKey && !npcNear) {
         this._crossroadsLingerMs = (this._crossroadsLingerMs || 0) + delta;
