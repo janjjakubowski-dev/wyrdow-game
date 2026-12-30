@@ -1,0 +1,29 @@
+# How the pictures of both towns are made
+
+Every picture in `assets/act1` and `assets/act2` comes out of the programs in
+this folder. No image generator and no outside artwork is used. The game does
+not need this folder to run; it is here so that a picture can be changed later.
+
+1. The C++ programs hold the towns, people and animals as shapes and take a
+   "photograph" of them from the game's own camera (32 x 16 tiles).
+   `town.cpp` is Miedźno, its rooms and the road; `wyrdow.inc` is Wyrdów and
+   Baba's room; `people.cpp`, `animals.cpp` and `portrait.cpp` are the rest.
+2. `pixel.py` turns the photographs into pixel art: fixed palettes, dark
+   contours, light in steps. Colours of day and night are set there.
+3. The other Python files cut the result into layers and copy it to `assets`.
+
+Needs `g++`, Python 3, `numpy`, `scipy` and `Pillow`. Run from this folder:
+
+    mkdir -p out pack
+    for p in town people animals portrait; do
+      g++ -O3 -march=native -ffast-math -fopenmp -o $p $p.cpp; done
+
+    # Wyrdów            (3 = final quality, 1 = quick look)
+    python3 wlayers.py 3 base,objects,room && python3 wpeople.py 3 && python3 wpack.py
+    # Miedźno
+    python3 layers.py 3 base,objects,eye,rooms && python3 road.py 3 && python3 packpeople.py && python3 assets.py
+
+The full Wyrdów base takes about 7 minutes on two processor cores.
+
+If a house or a tree moves in `wyrdow.inc` or `town.cpp`, move its entry in
+`FIX` (`wlayers.py`, `layers.py`) and its `solids` in `src/00-data.js` too.

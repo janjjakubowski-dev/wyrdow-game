@@ -91,6 +91,7 @@ Object.assign(GameScene.prototype, {
     this.idleAnimActive = false;
     this.idleHeadOffset = 0;
 
+    this._heroDir = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) & 7;
     // Determine facing direction
     if (dx > 0 && dy < 0) this.playerFacing = 'ne';
     else if (dx > 0 && dy > 0) this.playerFacing = 'se';
@@ -107,8 +108,23 @@ Object.assign(GameScene.prototype, {
     const stanceMul = this._stanceQuiet ? 0.55
       : (this.briskKey && this.briskKey.isDown ? 1.5 : 1);
     const speed = this.moveSpeed * stanceMul * (delta / 16);
-    const newX = this.playerCartX + dx * speed;
-    const newY = this.playerCartY + dy * speed;
+    let newX = this.playerCartX + dx * speed;
+    let newY = this.playerCartY + dy * speed;
+    // Ledges: nobody steps up or down a wall, only along the stairs
+    if (this.town && (this.town.heightAt || this.town.solids)) {
+      const here = this.heightAt(this.playerCartX, this.playerCartY);
+      // whoever is standing inside something (a scene put him there) may walk out of it
+      const solids = (this.town.solids || []).filter(([x0, y0, x1, y1]) =>
+        !(this.playerCartX > x0 && this.playerCartX < x1 && this.playerCartY > y0 && this.playerCartY < y1));
+      const steep = (x, y) => Math.abs(this.heightAt(x, y) - here) > 0.3
+        || solids.some(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1);
+      if (steep(newX, newY)) {
+        if (!steep(newX, this.playerCartY)) newY = this.playerCartY;
+        else if (!steep(this.playerCartX, newY)) newX = this.playerCartX;
+        else { newX = this.playerCartX; newY = this.playerCartY; }
+        dx = Math.sign(newX - this.playerCartX) * Math.abs(dx); dy = Math.sign(newY - this.playerCartY) * Math.abs(dy);
+      }
+    }
     const tileX = Math.floor(newX), tileY = Math.floor(newY);
 
     // Collision reads the ACTIVE town's grid — interiors bring their own
@@ -345,7 +361,7 @@ Object.assign(GameScene.prototype, {
         this.interactPrompt.setText(door.prompt);
         this.interactPrompt.setPosition(
           dIso.x + this.worldOffset.x,
-          dIso.y + this.worldOffset.y - 34
+          dIso.y + this.worldOffset.y - (this._paintedTown ? 50 : 34)
         );
         this.interactPrompt.setVisible(true);
         if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
@@ -388,7 +404,7 @@ Object.assign(GameScene.prototype, {
         this.interactPrompt.setText(pt.prompt);
         this.interactPrompt.setPosition(
           eIso.x + this.worldOffset.x,
-          eIso.y + this.worldOffset.y - 40
+          eIso.y + this.worldOffset.y - (this._paintedTown ? 50 + this._liftPx(pt.x, pt.y) : 40)
         );
         this.interactPrompt.setVisible(true);
         if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
@@ -490,9 +506,9 @@ Object.assign(GameScene.prototype, {
     this.observationZones = [
       { id: 'idol',       x: CENTER - 0.5,    y: CENTER - 0.5, r: 3,
         text: "The idol's eyes are closed. You are almost certain they were open a moment ago." },
-      { id: 'inn_window', x: 6,               y: 9,            r: 2,
+      { id: 'inn_window', x: 6.2,             y: 11.4,         r: 1.7,
         text: "One of the boards on the window is newer than the others. It was replaced from the inside." },
-      { id: 'inn_door',   x: 7,               y: 9,            r: 1.5,
+      { id: 'inn_door',   x: 7,               y: 11.4,         r: 1.3,
         text: "The offering bowl is empty. There are no animal tracks around it. Whatever takes the food doesn't touch the ground." },
       { id: 'baba_door',  x: BABA.cartX,      y: BABA.cartY,   r: 2,
         text: "The copper bells haven't moved. But they're warm — warmer than the air around them." },
@@ -507,7 +523,7 @@ Object.assign(GameScene.prototype, {
         text: "His hands never shake. He has been doing this for a very long time. The needle moves with the certainty of someone who has never once doubted that mending things is worthwhile." },
       { id: 'ezra_boots',    x: EZRA.cartX - 0.3, y: EZRA.cartY + 0.2, r: 1.2,
         text: "The boots have no owner's name. The sole is worn in a pattern you recognise — the same uneven gait as the figure in the third vision. The one who almost turned around.\n\nA small copper wire is wound around the left heel. Recently. The leather around it is still uncracked." },
-      { id: 'ezra_workbench', x: EZRA.cartX - 1.2, y: EZRA.cartY,     r: 1.4,
+      { id: 'ezra_workbench', x: EZRA.cartX + 0.95, y: EZRA.cartY - 0.1, r: 1.2,
         text: "A small drawer is slightly open. Inside: a folded piece of paper, very old, a single word in careful handwriting. The word is a name. You can't quite read it from here." },
       { id: 'ezra_stool_wire', x: EZRA.cartX,     y: EZRA.cartY + 0.4, r: 1.0,
         text: "The space where the copper wire sat in his apron pocket has a small impression — it's been there a long time. Eleven years. You can see where the wire's shape wore into the fabric.",
@@ -562,7 +578,7 @@ Object.assign(GameScene.prototype, {
 
     // ── Ritual 2: Domovoi Offering ──
     // Door zone position (matches inn doorstep observation zone)
-    this._domovoiZone = { x: 7, y: 9, r: 1.5 };
+    this._domovoiZone = { x: 7, y: 11.35, r: 1.5 };
     // Sequence of items left at the door — mirrored from the save so a
     // reload mid-ritual doesn't eat the bread and reset the sequence
     this._domovoiSequence = (gameState.domovoiSequence || []).slice();
@@ -571,7 +587,7 @@ Object.assign(GameScene.prototype, {
     // Stored as collectible spawns; player picks them up by walking onto.
     this._worldItems = [
       { id: 'bread', x: 11, y: 16, taken: false, color: 0xc8a468 },
-      { id: 'salt',  x: 16, y: 8,  taken: false, color: 0xeeeae0 },
+      { id: 'salt',  x: 18.9, y: 6.9, taken: false, color: 0xeeeae0 },
       // (taken flags are re-synced from gameState.worldItemsTaken below —
       //  without that, every reload respawned the items for duplication)
       // Memory Fragment under the south signpost — only visible after Domovoi Scene 2
@@ -763,6 +779,7 @@ Object.assign(GameScene.prototype, {
       const iso = cartToIso(it.x, it.y);
       const sx = iso.x + this.worldOffset.x;
       const sy = iso.y + this.worldOffset.y;
+      if (this._paintedTown) { this.paintWorldItem(this._worldItemGfx, it, Math.round(sx), Math.round(sy), time); continue; }
       this._worldItemGfx.fillStyle(0x000000, 0.35);
       this._worldItemGfx.fillEllipse(sx, sy + 3, 8, 2);
       this._worldItemGfx.fillStyle(it.color, 1);

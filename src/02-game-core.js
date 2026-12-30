@@ -28,6 +28,15 @@ class GameScene extends Phaser.Scene {
     // with their own compact build/update path (LBA mandate)
     this.town = activeTown();
     this._transitioning = false; // reset on every (re)build — travel/doors set it
+    // Things drawn before the last door or road are gone, but this scene
+    // still remembered them, so the clock, the weather, the smoke and the
+    // portraits never came back after the first visit indoors
+    Object.keys(this).forEach((k) => {
+      const v = this[k];
+      if (v && v instanceof Phaser.GameObjects.GameObject && !v.scene) this[k] = null;
+    });
+    this._camFocus = null; this._cutsceneActive = false; this._knock = null; this._round = null; this._lineHook = null;
+    if (this.town.id === 'miedzno') gameState.beenToMiedzno = true;
     // scene.restart destroys all cameras — the UI camera must be rebuilt,
     // not reused, or every fixed-position element silently vanishes
     this._uiCam = null;
@@ -70,18 +79,27 @@ class GameScene extends Phaser.Scene {
     this.officerScenePlayed = false;
     this.act1TitleShown = false;
 
-    this.drawGround();
-    this.drawAllHouses();
+    this._paintedTown = !!this.town.painted && this.hasPaint();
+    this._heroFig = null; this._pairs = null; this._heroPose = null; this._nightHeld = null; this._eyeLight = 0;
+    if (!this._paintedTown) {
+      this.drawGround();
+      this.drawAllHouses();
+    }
     // ── Wyrdów-specific world: idol, shrines, quest, the whole cast ──
     const isWyrdow = this.town.id === 'wyrdow';
     this._folk = null; // the same scene object serves every town
     if (isWyrdow) {
-      this.drawStrawIronIdol();
-      this.drawWaysideShrines();
-      this.drawVillageWell();
-      this.drawSignposts();
-      this.drawScatterDetails();
-      this.drawMarkers();
+      if (this._paintedTown) {
+        this.paintWyrdow();
+        this.paintMarkers();
+      } else {
+        this.drawStrawIronIdol();
+        this.drawWaysideShrines();
+        this.drawVillageWell();
+        this.drawSignposts();
+        this.drawScatterDetails();
+        this.drawMarkers();
+      }
       this.resetFolkAnchors();
       this.createBabaElzbieta();
       // FIX 1 — initialise Zuzka auto-approach flags so cold-state checks
@@ -95,17 +113,19 @@ class GameScene extends Phaser.Scene {
       this.createDziadek();
       this.drawAbandonedInnDetails();
       this.createFolk();
+      if (this._paintedTown) this.paintVillagers();
     } else if (this.town.dress) {
-      // Non-Wyrdów towns dress themselves + get data-driven NPCs
+      // Other towns dress themselves, and their people live their own day
       this.town.dress(this);
     }
     this.createTownNpcs();
+    if (!isWyrdow && this.createTownFolk) this.createTownFolk();
     this.createPlayer();
     // Returning from an interior (or travelling): spawn where the door says
-    if (this._spawnOverride) {
-      this.playerCartX = this._spawnOverride.x;
-      this.playerCartY = this._spawnOverride.y;
-    }
+    // A saved game taken up again in another town starts at its gate, clear
+    // of the road that leads away.
+    const at = this._spawnOverride || (!isWyrdow && this.town.entry);
+    if (at) { this.playerCartX = at.x; this.playerCartY = at.y; }
     this.createLightPools();
     this.initAmbientParticles();
     if (isWyrdow) this.createCreatures();
@@ -220,7 +240,7 @@ class GameScene extends Phaser.Scene {
     this.interactPrompt = this.add.text(0, 0, '', {
       fontFamily: 'Georgia, serif', fontSize: '11px',
       color: '#aa9966', stroke: '#111111', strokeThickness: 3, align: 'center',
-    }).setOrigin(0.5, 1).setDepth(998);
+    }).setOrigin(0.5, 1).setDepth(998).setResolution(2);
 
     // Thread knot HUD (top right) — created hidden, shown when quest activates
     this.createThreadKnotHUD();
@@ -262,6 +282,11 @@ class GameScene extends Phaser.Scene {
       this.updateMarkProximity();
     }
     this.updateGameClock(delta);
+    if (this._paintedTown) {
+      if (!isWyrdow) this.updateFolk(time, delta);
+      this.updatePaintedTown(time, delta);
+      if (isWyrdow) this.updateMarkGlow(time);
+    }
 
     // Animate grass sway
     this.updateGrass(time);
@@ -324,16 +349,16 @@ class GameScene extends Phaser.Scene {
         }
         this._idolEyeGfx.clear();
         const ex = this.idolScreenX;
-        const ey = this.idolScreenY - 65;
+        const ey = this.idolScreenY - (this._paintedTown ? IDOL_FACE : 65), sp = this._paintedTown ? 4.3 : 3;
         const openAmt = this.idolEyesOpen;
         // Eerie glowing eyes
         this._idolEyeGfx.fillStyle(PAL.eerieGlow, 0.7 * openAmt);
-        this._idolEyeGfx.fillCircle(ex - 3, ey, 2.5 * openAmt);
-        this._idolEyeGfx.fillCircle(ex + 3, ey, 2.5 * openAmt);
+        this._idolEyeGfx.fillCircle(ex - sp, ey, 2.5 * openAmt);
+        this._idolEyeGfx.fillCircle(ex + sp, ey, 2.5 * openAmt);
         // Bright center
         this._idolEyeGfx.fillStyle(PAL.shrineGlow, 0.9 * openAmt);
-        this._idolEyeGfx.fillCircle(ex - 3, ey, 1.2 * openAmt);
-        this._idolEyeGfx.fillCircle(ex + 3, ey, 1.2 * openAmt);
+        this._idolEyeGfx.fillCircle(ex - sp, ey, 1.2 * openAmt);
+        this._idolEyeGfx.fillCircle(ex + sp, ey, 1.2 * openAmt);
         // Glow halo
         this._idolEyeGfx.fillStyle(PAL.eerieGlow, 0.15 * openAmt);
         this._idolEyeGfx.fillCircle(ex, ey, 12 * openAmt);
@@ -361,7 +386,14 @@ class GameScene extends Phaser.Scene {
       const doorY = bsy - 14;
       const swing = Math.sin(time * 0.01) * this.babaBellSwing;
       // Two small copper bells
-      for (const bx of [-2, 5]) {
+      if (this._paintedTown) {
+        for (const s of [-1, 1]) {
+          const w = this._cartToWorld(17.38 + s * 0.38, 11.07), by = w.y - 0.95 * LIFT, sx = Math.round(w.x + swing * 0.6);
+          this._bellGfx.fillStyle(0x6a3a20, 1); this._bellGfx.fillRect(sx - 2, by - 3, 5, 5);
+          this._bellGfx.fillStyle(0xe09a5c, 1); this._bellGfx.fillRect(sx - 1, by - 3, 3, 4);
+          this._bellGfx.fillStyle(0xffd9a0, 1); this._bellGfx.fillRect(sx - 1, by - 2, 1, 2);
+        }
+      } else for (const bx of [-2, 5]) {
         this._bellGfx.lineStyle(1, PAL.copper, 0.6);
         this._bellGfx.beginPath();
         this._bellGfx.moveTo(doorX + bx + 2, doorY - 1);
@@ -414,6 +446,7 @@ class GameScene extends Phaser.Scene {
       this.checkBrelTrigger();
     }
     this.handleInteraction();
+    if (this.town.id === 'miedzno') this.checkDeparture();
     this.updateCamera();
     this.sortObjects();
   }

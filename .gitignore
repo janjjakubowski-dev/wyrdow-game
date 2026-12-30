@@ -3,3 +3,10 @@ node_modules/
 .vercel
 .claude/
 *.log
+tools/art/out/
+tools/art/pack/
+tools/art/town
+tools/art/people
+tools/art/animals
+tools/art/portrait
+__pycache__/

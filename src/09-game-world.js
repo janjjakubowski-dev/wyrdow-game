@@ -1328,8 +1328,9 @@ Object.assign(GameScene.prototype, {
     // Check if on dirt
     const tx = Math.floor(this.playerCartX);
     const ty = Math.floor(this.playerCartY);
+    const dustMap = (this.town && this.town.map) || map;
     if (tx >= 0 && tx < MAP_SIZE && ty >= 0 && ty < MAP_SIZE) {
-      const tile = map[ty][tx];
+      const tile = dustMap[ty][tx];
       if (tile === 1 || tile === 2 || tile === 4 || tile === 5) {
         for (let i = 0; i < 2; i++) {
           this.dustParticles.push({
@@ -1471,7 +1472,7 @@ Object.assign(GameScene.prototype, {
 
     // ── Sky tint per window — picked by hour, crossfaded smoothly ─
     // Each window's target color + alpha (overlay sits in front of base sky)
-    const target = this.getSkyTintForHour(gameState.gameHour);
+    const target = this._paintedTown ? { col: 0x000000, a: 0 } : this.getSkyTintForHour(gameState.gameHour);
     // Smoothly approach the target each frame
     const k = Math.min(1, delta / 800);
     this._skyTintAlpha += (target.a - this._skyTintAlpha) * k;
@@ -1602,6 +1603,7 @@ Object.assign(GameScene.prototype, {
   drawAtmosphere() {
     const w = this.cameras.main.width, h = this.cameras.main.height;
     const cx = w / 2, cy = h / 2;
+    if (this._paintedTown) { this.createPaintedSky(); this._drawVignette(cx, cy, w, h); return; }
 
     // Full-screen dusk sky gradient — bruised purple-blue at the very
     // top fading to warm ochre at the horizon. Covers the entire canvas
@@ -1650,6 +1652,9 @@ Object.assign(GameScene.prototype, {
         .setBlendMode(Phaser.BlendModes.ADD).setDepth(990);
     }
 
+    this._drawVignette(cx, cy, w, h);
+  },
+  _drawVignette(cx, cy, w, h) {
     // Light vignette — clear in the middle, corners ~20% darker. Fixed to
     // the window, because it is the frame and not the place. (The old one
     // stacked its dark rings in the centre and left the corners bright.)
@@ -1735,7 +1740,7 @@ Object.assign(GameScene.prototype, {
     }
     const iso = cartToIso(this.playerCartX, this.playerCartY);
     const targetX = iso.x + this.worldOffset.x - cam.width / 2;
-    const targetY = iso.y + this.worldOffset.y - cam.height / 2;
+    const targetY = iso.y + this.worldOffset.y - cam.height / 2 - this._liftPx(this.playerCartX, this.playerCartY) - (this._paintedTown ? 14 : 0);
     cam.scrollX += (targetX - cam.scrollX) * ease(0.08);
     cam.scrollY += (targetY - cam.scrollY) * ease(0.08);
   },
@@ -1844,10 +1849,12 @@ Object.assign(GameScene.prototype, {
     const cam = this.cameras.main;
     const iso = cartToIso(this.playerCartX, this.playerCartY);
     const wx = iso.x + this.worldOffset.x;
-    const wy = iso.y + this.worldOffset.y - 14;
+    const wy = iso.y + this.worldOffset.y - 14 - this._liftPx(this.playerCartX, this.playerCartY);
     const night = gameState.gameHour >= 20 || gameState.gameHour < 6;
-    const clearR = (night ? 4.0 : 5.0) * (TILE_W / 2); // WORLD px of full clarity
-    const maxA = night ? 0.78 : 0.62;
+    // The painted town carries its own darkness, so it needs far less of this
+    const soft = this._paintedTown;
+    const clearR = (soft ? 7.5 : night ? 4.0 : 5.0) * (TILE_W / 2); // WORLD px of full clarity
+    const maxA = soft ? 0.12 + 0.22 * this._nightMix : night ? 0.78 : 0.62;
     // One-time smooth radial gradient texture (no ring banding)
     if (!this.textures.exists('veil_grad')) {
       const size = 512;

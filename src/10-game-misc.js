@@ -149,6 +149,13 @@ Object.assign(GameScene.prototype, {
     const dx = doorIso.x + this.worldOffset.x;
     const dy = doorIso.y + this.worldOffset.y;
 
+    if (this._paintedTown) {                             // boards, bowl and door are in the picture
+      const top = this._cartToWorld(6.73, 9.62);
+      this._innSmoke = []; this._innSmokeNextPuff = 0;
+      this._innSmokeGfx = this.add.graphics().setDepth(700);
+      this._innChimneyX = top.x; this._innChimneyY = top.y - 3.76 * LIFT;
+      return;
+    }
     const g = this.add.graphics();
     // Depth-sorted with the world so players standing at the doorstep
     // render in front of the planks (a fixed depth painted over them)

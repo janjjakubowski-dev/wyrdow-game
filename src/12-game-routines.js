@@ -27,12 +27,12 @@ const nightFrom = (goesIn, comesOut) => (h) => h >= goesIn || h < comesOut;
 const FOLK_DAYS = {
   // Slow and heavy. Never more than three tiles from her own door.
   baba: {
-    pace: 0.72, stepsPerTile: 2.7, door: { x: 17.0, y: 11.2 },
+    pace: 0.72, stepsPerTile: 2.7, door: { x: 17.4, y: 11.2 },
     inside: nightFrom(20, 6),
     stops: [
       { x: 16.5, y: 11.2, secs: [45, 70], act: 'stand' },
-      { x: 18.7, y: 12.7, secs: [11, 16], act: 'stoop' },            // herbs by the ditch
-      { x: 17.5, y: 11.42, secs: [24, 36], act: 'sit' },             // her bench
+      { x: 18.9, y: 12.75, secs: [11, 16], act: 'stoop', look: { x: 19.1, y: 13.6 } }, // her herb bed
+      { x: 18.36, y: 10.35, secs: [24, 36], act: 'sit', look: { x: 21, y: 10.35 } },   // her bench
       { x: 16.5, y: 11.2, secs: [40, 60], act: 'stand' },
       { x: 14.7, y: 12.5, secs: [12, 18], act: 'stand', look: { x: 12, y: 24 } }, // who is on the road?
     ],
@@ -40,46 +40,46 @@ const FOLK_DAYS = {
   // Quick from place to place, then completely still. Always within sight
   // of the idol: other parts of the game count on her being near it.
   zuzka: {
-    pace: 1.55, stepsPerTile: 2.4, hop: 2, door: { x: 16.9, y: 11.3 },
+    pace: 1.55, stepsPerTile: 2.4, hop: 2, door: { x: 17.4, y: 11.25 },
     inside: nightFrom(19.85, 6.25),
     stops: [
-      { x: 11.5, y: 10.2, secs: [26, 42], act: 'perch' },
+      { x: 12.75, y: 11.65, secs: [26, 42], act: 'perch' },
       { x: 13.3, y: 10.4, secs: [0.4, 1], act: 'stand' },
       { x: 13.2, y: 13.2, secs: [0.4, 1], act: 'stand' },
       { x: 10.0, y: 13.3, secs: [5, 8], act: 'stand', look: { x: 11.5, y: 11.5 } },
       { x: 8.7, y: 14.4, secs: [12, 18], act: 'crouch', look: { x: 7.4, y: 15.6 } }, // the chickens
       { x: 10.2, y: 10.6, secs: [0.4, 1], act: 'stand' },
-      { x: 11.5, y: 10.2, secs: [26, 42], act: 'perch' },
-      { x: 14.3, y: 14.5, secs: [8, 12], act: 'stand', look: { x: 15.5, y: 15.5 } }, // down the well
+      { x: 12.75, y: 11.65, secs: [26, 42], act: 'perch' },
+      { x: 12.75, y: 15.75, secs: [8, 12], act: 'stand', look: { x: 13.45, y: 16.45 } }, // down the well
     ],
   },
   // He mends. Twice a day he straightens his back and looks at the road,
   // which is to say at everybody's shoes.
   ezra: {
-    pace: 0.62, stepsPerTile: 3, door: { x: 6.05, y: 6.05 },
+    pace: 0.62, stepsPerTile: 3, door: { x: 5.8, y: 7.3 },
     inside: nightFrom(20.1, 6.1),
     stops: [
-      { x: 6.5, y: 6.5, secs: [80, 130], act: 'mend' },
-      { x: 8.9, y: 7.6, secs: [10, 15], act: 'stand', look: { x: 12, y: 9 } },
+      { x: 7.3, y: 7.5, secs: [80, 130], act: 'mend' },
+      { x: 9.2, y: 8.2, secs: [10, 15], act: 'stand', look: { x: 12, y: 9 } },
     ],
   },
   // Sorting, then out for more, then sorting. At dawn and dusk she is not
   // herself and does not move at all (see updateMarta).
   marta: {
-    pace: 0.85, stepsPerTile: 2.7, door: { x: 3.9, y: 13.2 },
+    pace: 0.85, stepsPerTile: 2.7, door: { x: 5.25, y: 17.25 },
     inside: nightFrom(20.05, 5.8),
     atHome: (h) => h < 7 || h >= 18.7,
     stops: [
-      { x: 4.2, y: 13.5, secs: [40, 60], act: 'sort' },
-      { x: 2.6, y: 15.4, secs: [10, 14], act: 'stoop' },
+      { x: 6.2, y: 13.5, secs: [40, 60], act: 'sort' },
+      { x: 1.9, y: 16.0, secs: [10, 14], act: 'stoop' },
       { x: 3.0, y: 17.4, secs: [9, 13], act: 'stoop' },
-      { x: 4.2, y: 13.5, secs: [40, 60], act: 'sort' },
-      { x: 7.0, y: 13.7, secs: [9, 13], act: 'stoop' },
+      { x: 6.2, y: 13.5, secs: [40, 60], act: 'sort' },
+      { x: 8.7, y: 14.2, secs: [9, 13], act: 'stoop' },
     ],
   },
   // Sweeps before the shuttered inn, then fetches water
   sweeper: {
-    pace: 0.95, stepsPerTile: 2.7, door: { x: 8.3, y: 10.6 }, carry: 'broom',
+    pace: 0.95, stepsPerTile: 2.7, door: { x: 5.8, y: 7.3 }, carry: 'broom',
     inside: nightFrom(19.7, 6.05),
     look: { kind: 'woman', skin: 0xc8a888, top: 0x6a4030, bottom: 0x3a2a34, head: 0x9a8a5a, trim: 0xc8b88c },
     stops: [
@@ -87,13 +87,13 @@ const FOLK_DAYS = {
       { x: 8.5, y: 11.0, secs: [14, 20], act: 'sweep' },
       { x: 7.1, y: 11.6, secs: [14, 20], act: 'sweep' },
       { x: 8.0, y: 11.7, secs: [6, 9], act: 'stand', carry: 'bucket' },
-      { x: 14.6, y: 15.4, secs: [7, 9], act: 'draw', carry: 'bucketFull', look: { x: 15.5, y: 15.5 } },
+      { x: 12.7, y: 16.5, secs: [7, 9], act: 'draw', carry: 'bucketFull', look: { x: 13.45, y: 16.5 } },
       { x: 8.0, y: 11.7, secs: [4, 6], act: 'setdown', carry: 'broom' },
     ],
   },
   // Carries from the smith to the healer, walks back light
   carrier: {
-    pace: 0.88, stepsPerTile: 2.7, door: { x: 17.4, y: 17.3 }, carry: null,
+    pace: 0.88, stepsPerTile: 2.7, door: { x: 17.1, y: 17.3 }, carry: null,
     inside: nightFrom(20.2, 6.4),
     look: { kind: 'man', skin: 0xc09078, top: 0x8a5028, bottom: 0x2a1c10, head: 0x6a4828, trim: 0xd0c09a },
     stops: [
@@ -102,12 +102,12 @@ const FOLK_DAYS = {
       { x: 5.2, y: 17.7, secs: [4, 6], act: 'setdown', carry: null },
       { x: 5.9, y: 18.3, secs: [9, 14], act: 'stretch' },
       { x: 9.3, y: 12.6, secs: [12, 18], act: 'stand', look: { x: 8, y: 11 } },
-      { x: 13.4, y: 16.4, secs: [6, 9], act: 'stand', look: { x: 15.5, y: 15.5 } },
+      { x: 14.6, y: 16.9, secs: [6, 9], act: 'stand', look: { x: 13.45, y: 16.45 } },
     ],
   },
   // Sleeps through the day. Comes out to his stone when the stars do.
   skywatcher: {
-    pace: 0.6, stepsPerTile: 3, door: { x: 17.0, y: 17.4 },
+    pace: 0.6, stepsPerTile: 3, door: { x: 17.1, y: 17.35 },
     inside: (h) => h >= 5.5 && h < 19.2,
     look: { kind: 'man', skin: 0xb89878, top: 0x3a4a28, bottom: 0x2a2014, head: null, trim: 0xa89870 },
     stops: [
@@ -161,6 +161,7 @@ Object.assign(GameScene.prototype, {
     });
     // the sky-watcher's stone waits for him all day
     const st = this._cartToWorld(14.2, 18.3), stone = this.add.graphics();
+    stone.setVisible(!this._paintedTown);
     stone.fillStyle(0x000000, 0.25); stone.fillEllipse(st.x, st.y + 5, 18, 6);
     stone.fillStyle(0x4c4a52, 1); stone.fillRect(st.x - 7, st.y - 1, 14, 6);
     stone.fillStyle(0x66646e, 1); stone.fillRect(st.x - 6, st.y - 2, 12, 2);
@@ -181,6 +182,9 @@ Object.assign(GameScene.prototype, {
     } else {
       const home = a.day.atHome && a.day.atHome(h);
       a.stop = (a.free() && !home) ? Math.floor(h * 2.3 + a.id.length) % a.day.stops.length : 0;
+      const held = a.day.holdAt ? a.day.holdAt(h) : -1;
+      if (held >= 0) a.stop = held;
+      else while (a.day.stops[a.stop].special) a.stop = (a.stop + 1) % a.day.stops.length;
       const s = a.day.stops[a.stop];
       // what they would be carrying by now
       a.carry = a.day.carry || null;
@@ -231,6 +235,7 @@ Object.assign(GameScene.prototype, {
   _turnFolk(a, dx, dy) {
     const sx = dx - dy, sy = dx + dy;
     if (Math.abs(sx) + Math.abs(sy) < 0.01) return;
+    a.dir = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) & 7;     // painted figures face eight ways
     a.face.back = sy < -0.12 * Math.hypot(sx, sy);
     if (Math.abs(sx) > 0.15 * Math.hypot(sx, sy)) a.face.flip = sx < 0 ? -1 : 1;
   },
@@ -239,7 +244,8 @@ Object.assign(GameScene.prototype, {
     if (!this._folk) return;
     if (this._paused || this._pauseLayer) return;
     const dt = Math.min(delta, 100), h = gameState.gameHour;
-    const still = this._poludnicaHush || (isTimeWindow('noon') && !this._brelHush);
+    // The noon silence is Wyrdów's custom. Miedźno keeps the evening knock.
+    const still = this.town.id === 'wyrdow' && (this._poludnicaHush || (isTimeWindow('noon') && !this._brelHush));
     let moved = false;
     for (const a of this._folk) {
       if (a.state === 'gone') continue;
@@ -260,22 +266,25 @@ Object.assign(GameScene.prototype, {
       if (wantIn && a.state !== 'inside' && !a.goingIn && !talking) {
         a.goingIn = true; a.path = this._findPath(a.pos, a.day.door); a.state = 'walk';
       } else if (!wantIn && a.state === 'inside' && !this._brelHush) {
-        a.pos = { ...a.day.door }; a.stop = 0; a.state = 'walk'; a.goingIn = false;
+        a.pos = { ...a.day.door }; a.state = 'walk'; a.goingIn = false;
+        a.stop = Math.max(0, a.day.holdAt ? a.day.holdAt(h) : 0);
         a.carry = a.day.carry || null;
-        a.path = this._findPath(a.pos, a.day.stops[0]);
+        a.path = this._findPath(a.pos, a.day.stops[a.stop]);
         a.sprite.setVisible(true).setAlpha(0);
         this.tweens.add({ targets: a.sprite, alpha: 1, duration: 500 });
       }
       if (a.state === 'inside') continue;
 
       const free = a.free(), sHome = a.day.atHome && a.day.atHome(h);
+      // a place they must be at this hour, if any
+      const held = a.day.holdAt ? a.day.holdAt(h) : -1;
       let hold = talking;
 
       // ── Noticing the player ──
       let shy = false;
       if (!a.order && !this._cutsceneActive) {
         if (a.crowd) {
-          const friend = gameState.questComplete;
+          const friend = this.town.id === 'wyrdow' ? gameState.questComplete : gameState.miedznoState.eyeOpened;
           if (near < 2.4) {
             if (!friend) shy = true;
             else if (time > a.seen) { a.nod = 900; a.seen = time + 25000; }
@@ -307,14 +316,14 @@ Object.assign(GameScene.prototype, {
         if (stop && a.v === 0 && (talking || a.nod > 0 || !a.crowd) && near < 3.2) this._turnFolk(a, px, py);
       } else if (!a.order) {
         const s = a.day.stops[a.stop];
-        const keep = !free || sHome;
-        if (keep && a.stop !== 0 && !hold) {
-          a.stop = 0; a.path = this._findPath(a.pos, a.day.stops[0]); a.state = 'walk';
-        } else if (!keep && !hold) {
+        const keep = held >= 0 ? held : (!free || sHome ? 0 : -1);
+        if (keep >= 0 && a.stop !== keep && !hold) {
+          a.stop = keep; a.path = this._findPath(a.pos, a.day.stops[keep]); a.state = 'walk';
+        } else if (keep < 0 && !hold) {
           a.left -= dt;
           if (a.left <= 0) {
             if ('carry' in s) a.carry = s.carry;
-            a.stop = (a.stop + 1) % a.day.stops.length;
+            do a.stop = (a.stop + 1) % a.day.stops.length; while (a.day.stops[a.stop].special);
             a.path = this._findPath(a.pos, a.day.stops[a.stop]); a.state = 'walk';
           }
         }
@@ -323,7 +332,7 @@ Object.assign(GameScene.prototype, {
           if (shy) this._turnFolk(a, -px, -py);                         // eyes elsewhere
           else if (hold || (!a.crowd && near < 3)) this._turnFolk(a, px, py);
           else if (s.look) this._turnFolk(a, s.look.x - a.pos.x, s.look.y - a.pos.y);
-          else a.face.back = false;
+          else { a.face.back = false; a.dir = 1; }
         }
       } else if (near < 6 && !this._cutsceneActive) this._turnFolk(a, px, py);
 
@@ -371,6 +380,11 @@ Object.assign(GameScene.prototype, {
   // Decide the pose; redraw only when it differs from the one on screen
   _drawFolk(a, time, { shy = false, bow = false, still = false, hold = false, near = 99 } = {}) {
     const walking = a.state === 'walk' && a.v > 0.05;
+    if (a.fig) {
+      if (this.town.id === 'wyrdow') this._poseVillager(a, time, walking, { shy, hold, still });
+      else this._poseFolk(a, time, walking, { shy, hold, near });
+      return;
+    }
     const act = (a.state === 'idle' && !a.order) ? a.day.stops[a.stop].act : 'stand';
     const p = {
       step: walking ? Math.floor(a.steps * 2) % 4 : null,
@@ -392,7 +406,7 @@ Object.assign(GameScene.prototype, {
       p.up = !walking && p.act === 'mend' && !still && (hold || near < 2.6);
       p.light = p.act === 'mend' && !p.up && !still && slot % 40 > 33;
       p.away = a.stop !== 0 || walking || a.goingIn;               // not on his stool
-      p.boots = a.goingIn || (a.state === 'walk' && a.pos.y < 6.5 && a.stop === 0);
+      p.boots = a.goingIn || (a.state === 'walk' && a.pos.y < 7.4 && a.stop === 0);
       if (this.ezraBootsGfx) this.ezraBootsGfx.setVisible(!!(p.away && !p.boots));
     }
     if (a.id === 'marta') {

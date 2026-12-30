@@ -117,7 +117,7 @@ const signposts = [
 ];
 
 // Well position
-const WELL = { x: CENTER + 3, y: CENTER + 3 };
+const WELL = { x: CENTER + 1, y: CENTER + 4 };   // in the open, not behind the smith's roof
 
 // ── THREAD KNOT MARKERS — five locations for the crossroads quest ───
 // Each corresponds to a vision sequence when the player places a knot.
@@ -126,7 +126,7 @@ const WELL = { x: CENTER + 3, y: CENTER + 3 };
 const MARKERS = [
   { id: 'idol_base',     x: CENTER - 0.5, y: CENTER + 0.5, name: "The Idol's Base",         placed: false },
   { id: 'hollow_shrine', x: 2,            y: 12,           name: 'The Hollow Shrine',       placed: false },
-  { id: 'baba_house',    x: 17,           y: 10,           name: "Behind Baba's House",     placed: false },
+  { id: 'baba_house',    x: 18.6,         y: 9.35,         name: "Behind Baba's House",     placed: false },
   { id: 'marsh_edge',    x: CENTER - 0.5, y: MAP_SIZE - 3, name: "The Marsh Road's Edge",   placed: false },
   { id: 'dead_tree',     x: MAP_SIZE - 4, y: 3,            name: 'The Dead Tree',           placed: false },
 ];
@@ -145,6 +145,14 @@ const TOWNS = {
     subtitle: 'The Crossroads Village',
     size: MAP_SIZE,
     map: map,            // tile grid: 0 grass, 1 dirt, 2 center, 3 house, 4 mud, 5 fifth road
+    painted: 'wyrdow',   // pictures: 13-painted-world, 16-wyrdow-painted
+    paintedFrom: 'act1',
+    // What the traveller walks round: idol, braziers, well, shed, small things
+    solids: [[10.95, 10.95, 12.05, 12.05], [12.35, 10.25, 12.75, 10.65], [10.25, 12.35, 10.65, 12.75], [13.0, 16.0, 13.9, 16.9],
+      [5.15, 12.4, 7.0, 13.1], [6.66, 13.42, 7.24, 13.84], [7.88, 7.15, 8.56, 7.56], [18.15, 9.88, 18.46, 10.82], [13.7, 7.1, 14.8, 7.9],
+      [8.15, 19.35, 9.05, 20.25], [20.05, 7.95, 20.95, 8.85], [8.05, 2.75, 8.95, 3.65], [1.2, 16.95, 1.8, 18.2], [18.6, 17.4, 19.35, 17.75],
+      [1.8, 11.8, 2.2, 12.2], [11.8, 1.8, 12.2, 2.2], [20.8, 11.8, 21.2, 12.2], [11.8, 20.8, 12.2, 21.2], [6.68, 18.6, 8.7, 18.8],
+      [2.6, 7.02, 4.7, 7.18], [6.7, 21.2, 8.7, 22.2], [4.0, 22.2, 5.9, 23.1], [14.1, 21.0, 15.9, 22.1], [17.0, 22.4, 18.9, 23.1], [2.52, 5.05, 2.68, 7.05], [18.6, 14.34, 20.55, 14.5], [20.47, 12.95, 20.63, 13.95], [8.5, 6.34, 9.5, 6.5]],
     houses: houses,
     shrines: shrines,
     markers: MARKERS,
@@ -170,7 +178,7 @@ const TOWNS = {
     travels: [
       { x: 22, y: 11.5, radius: 1.4, to: 'miedzno',
         prompt: '[E] Take the east road to Miedźno',
-        spawn: { x: 1.5, y: 11.5 },
+        spawn: { x: 3.2, y: 11.9 },   // in front of the raised barrier
         line: 'The road east has been waiting. Roads do that.',
         requires: () => gameState.act1Complete },
     ],
@@ -199,7 +207,7 @@ const TOWNS = {
     })(),
     entry: { x: 4.5, y: 7.6 },              // spawn just inside the door
     exit: { x: 4.5, y: 8.6, radius: 0.7,    // step back through the door
-            to: 'wyrdow', spawn: { x: 16.5, y: 12.0 } },
+            to: 'wyrdow', spawn: { x: 17.2, y: 12.0 } },
     // Examine points — LBA's poke-everything density, spoken in the
     // traveller's voice. The covered frame earns a journal entry.
     examine: [
@@ -234,6 +242,11 @@ const TOWNS = {
         ] },
     ],
     babaHomeAtNight: true,   // she sleeps here — village sprite hides after dusk
+    painted: 'baba', paintedFrom: 'act1',
+    figureTint: [255, 212, 156],
+    solids: [[1, 1, 3.1, 2.05], [3.95, 1, 7.0, 1.62], [1, 1, 1.35, 9], [4.15, 3.98, 5.85, 5.02], [7.12, 5.9, 8.36, 7.98],
+      [8.1, 2.98, 9, 4.3], [1.95, 6.35, 3.3, 6.85]],
+    glows: [{ x: 2.1, y: 1.9, z: 0.42, size: 130, a: 0.75 }, { x: 4.7, y: 4.48, z: 0.80, size: 62 }],
   },
 
   // ── INTERIOR: The Ladder — Cyla's inn ──────────────────────────────
@@ -252,79 +265,21 @@ const TOWNS = {
       g[9][4] = 0; g[9][5] = 0; // doorway south
       return g;
     })(),
-    entry: { x: 4.5, y: 7.6 },
-    exit: { x: 4.5, y: 8.6, radius: 0.7, to: 'miedzno', spawn: { x: 10.6, y: 16.8 } },
-    furnish(scene) {
-      const off = scene.worldOffset;
-      const at = (cx, cy) => { const i = cartToIso(cx, cy); return { x: i.x + off.x, y: i.y + off.y }; };
-      const g = scene.add.graphics();
-      // Hearth, north wall — the kettle forever on the edge of boiling
-      const st = at(2, 1.1);
-      g.fillStyle(0x4a3a34, 1); g.fillRect(st.x - 14, st.y - 48, 28, 36);
-      g.fillStyle(0x1a1a20, 1); g.fillRect(st.x - 8, st.y - 32, 16, 12);
-      g.fillStyle(0xff7b2a, 0.9); g.fillRect(st.x - 6, st.y - 28, 12, 6);
-      g.fillStyle(0x8a8a92, 1); g.fillRect(st.x - 4, st.y - 38, 8, 7); // the kettle
-      g.fillStyle(0xffc878, 0.22); g.fillCircle(st.x, st.y - 26, 20);
-      scene._interiorEmber = { x: st.x, y: st.y - 26 };
-      // The stairs, east wall — third tread drawn a shade prouder
-      for (let s = 0; s < 5; s++) {
-        const sp = at(8.6, 2.2 + s * 0.5);
-        g.fillStyle(s === 2 ? 0x7a5a34 : 0x5a3e24, 1);
-        g.fillRect(sp.x - 14, sp.y - 40 + s * 7, 26, 6);
-      }
-      // The unrented room — a door at the stairs' head, always shut
-      const rd = at(8.7, 1.2);
-      g.fillStyle(0x3a2a1c, 1); g.fillRect(rd.x - 10, rd.y - 66, 20, 30);
-      g.fillStyle(0x2a1c12, 1); g.fillRect(rd.x - 10, rd.y - 66, 20, 3);
-      g.fillStyle(0x8a8a92, 0.9); g.fillRect(rd.x + 4, rd.y - 52, 3, 3); // the lock
-      // The bell by the door, south
-      const bl = at(6.2, 8.2);
-      g.fillStyle(0x8a6a3a, 1); g.fillRect(bl.x - 1, bl.y - 40, 3, 14);
-      g.fillStyle(0xb08d57, 1); g.fillTriangle(bl.x + 0.5, bl.y - 26, bl.x - 6, bl.y - 14, bl.x + 7, bl.y - 14);
-      g.fillStyle(0x8a6a3a, 1); g.fillRect(bl.x - 1, bl.y - 14, 3, 3);
-      scene.groundLayer.add(g);
-      // Long table + benches (depth-sorted)
-      const tb = at(4.6, 4.2);
-      const table = scene.add.graphics();
-      table.fillStyle(0x000000, 0.3); table.fillEllipse(tb.x, tb.y + 4, 62, 12);
-      table.fillStyle(0x5a3e24, 1); table.fillRect(tb.x - 32, tb.y - 14, 64, 7);
-      table.fillStyle(0x6e4c2c, 1); table.fillRect(tb.x - 32, tb.y - 14, 64, 2);
-      table.fillStyle(0x3a2818, 1);
-      table.fillRect(tb.x - 28, tb.y - 7, 3, 11); table.fillRect(tb.x + 25, tb.y - 7, 3, 11);
-      // two mugs and a candle — someone was just here
-      table.fillStyle(0x7a5a3a, 1); table.fillRect(tb.x - 12, tb.y - 19, 5, 5);
-      table.fillStyle(0x7a5a3a, 1); table.fillRect(tb.x + 9, tb.y - 18, 5, 5);
-      table.fillStyle(0xe8dfc0, 1); table.fillRect(tb.x - 1, tb.y - 21, 3, 7);
-      table.fillStyle(0xffb347, 1); table.fillTriangle(tb.x + 0.5, tb.y - 25, tb.x - 1.5, tb.y - 21, tb.x + 2.5, tb.y - 21);
-      table._sortY = tb.y;
-      scene.objectLayer.add(table);
-      // Guest cot, west side — plain, clean, waiting
-      const bd = at(1.9, 6.4);
-      const bed = scene.add.graphics();
-      bed.fillStyle(0x000000, 0.3); bed.fillEllipse(bd.x, bd.y + 3, 40, 9);
-      bed.fillStyle(0x4a3420, 1); bed.fillRect(bd.x - 20, bd.y - 9, 40, 11);
-      bed.fillStyle(0x6a7a6a, 1); bed.fillRect(bd.x - 18, bd.y - 13, 36, 8);
-      bed.fillStyle(0xe8dfc0, 1); bed.fillRect(bd.x - 18, bd.y - 15, 11, 5);
-      bed._sortY = bd.y;
-      scene.objectLayer.add(bed);
-    },
+    entry: { x: 5, y: 7.7 },
+    exit: { x: 5, y: 8.7, radius: 0.75, to: 'miedzno', spawn: { x: 9.6, y: 11.25 } },
+    // Painted in 13-painted-world. solids: what you cannot walk through.
+    painted: 'ladder',
+    figureTint: [255, 208, 150],
+    solids: [[1, 1, 6.2, 1.55], [1, 1, 1.35, 9], [1.2, 1, 2.9, 2.0], [2.75, 2.55, 5.95, 3.35], [6.4, 1, 7.7, 1.9],
+      [3.7, 4.45, 6.7, 6.1], [1, 5.35, 2.2, 7.25], [6.45, 8.1, 6.8, 8.4]],
+    heightAt: (x, y) => (x >= 7.95 ? 1.92 * Math.max(0, Math.min(1, (4.72 - y) / 2.9)) : 0),
+    glows: [{ x: 2.05, y: 1.5, z: 0.35, size: 130, a: 0.75 }, { x: 2.65, y: 1.32, z: 1.5, size: 44 },
+      { x: 5.55, y: 2.92, z: 1.05, size: 56 }, { x: 5.15, y: 5.3, z: 0.79, size: 66 }, { x: 6.15, y: 5.22, z: 0.72, size: 52 }],
     // Cyla keeps the bar at night (daytime she is out front, in the town def)
     npcs: [
       {
-        id: 'cyla_inn', name: 'Cyla', x: 3.2, y: 2.2,
-        when: () => gameState.gameHour >= 20 || gameState.gameHour < 6,
-        draw(scene, g, f) {
-          g.clear(); const up = f === 1 ? 1 : 0;
-          const px = (x, y, w, h, c, a) => { g.fillStyle(c, a === undefined ? 1 : a); g.fillRect(x, y, w, h); };
-          g.fillStyle(0x000000, 0.3); g.fillEllipse(0, 3, 16, 5);
-          px(-6, -19 - up, 12, 21 + up, 0x5a3a28);
-          px(-5, -12 - up, 10, 9, 0xd0c09a);
-          px(-4, -26 - up, 8, 7, 0xc49a7a);
-          px(-5, -29 - up, 10, 4, 0x6a2430);
-          px(-3, -24 - up, 2, 2, 0x241c14); px(1, -24 - up, 2, 2, 0x241c14);
-          px(-7, -14 - up, 3, 5, 0xc49a7a); // polishing hand out
-          px(-9, -12 - up, 4, 4, 0x7a5a3a); // the mug she is polishing
-        },
+        id: 'cyla_inn', name: 'Cyla', x: 4.3, y: 2.25, figure: 'cyla', act: true, faces: 1, interactRadius: 2.0,
+        when: () => (gameState.gameHour >= 20 || gameState.gameHour < 6) && !miedznoGathered(),
         dialogue() {
           const ms = gameState.miedznoState;
           if (!ms.cylaInnTalk) {
@@ -342,7 +297,7 @@ const TOWNS = {
       },
     ],
     examine: [
-      { x: 8.7, y: 1.6, radius: 1.3, prompt: '[E] The shut door',
+      { x: 8.5, y: 1.6, radius: 0.85, prompt: '[E] The shut door',
         name: 'The Unrented Room', journal: 'ladder_room',
         lines: [
           ">The door at the head of the stairs. The lock is polished from being checked, not from being opened.",
@@ -355,19 +310,19 @@ const TOWNS = {
           scene.openDialogue('The Unrented Room', this.lines,
             () => { try { addJournalEntry('ladder_room'); } catch (e) {} }, 'simple');
         } },
-      { x: 8.6, y: 3.2, radius: 1.1, prompt: '[E] The third stair',
+      { x: 8.45, y: 3.85, radius: 0.7, prompt: '[E] The third stair',
         name: 'The Third Stair',
         lines: [
           ">You press the tread with your boot. It creaks — a clear, deliberate, well-maintained creak.",
           ">Cyla oils every hinge in this house and has never once oiled this stair. A door announces guests. A stair announces intentions.",
         ] },
-      { x: 6.2, y: 7.8, radius: 1.1, prompt: '[E] The supper bell',
+      { x: 6.4, y: 8.0, radius: 0.95, prompt: '[E] The supper bell',
         name: 'The Supper Bell',
         lines: [
           ">Copper, of course. Somebody has scratched a word into the inside of the rim where the Requisition men would have to turn it over to find it.",
           ">The word is: OURS.",
         ] },
-      { x: 1.9, y: 6.4, radius: 1.1, prompt: '[E] Rest on the guest cot',
+      { x: 2.3, y: 6.4, radius: 1.0, prompt: '[E] Rest on the guest cot',
         name: 'The Guest Cot',
         lines: [],
         action(scene) {
@@ -395,69 +350,20 @@ const TOWNS = {
       g[7][3] = 0; g[7][4] = 0; // doorway south
       return g;
     })(),
-    entry: { x: 3.5, y: 5.6 },
-    exit: { x: 3.5, y: 6.6, radius: 0.7, to: 'miedzno', spawn: { x: 5.4, y: 16.8 } },
-    furnish(scene) {
-      const off = scene.worldOffset;
-      const at = (cx, cy) => { const i = cartToIso(cx, cy); return { x: i.x + off.x, y: i.y + off.y }; };
-      const g = scene.add.graphics();
-      // Three shelf tiers along the north wall, dense with lamps.
-      // Every lamp is somebody. The flames are drawn breathing in update
-      // via _interiorEmber only for the big glow; small flames are static.
-      let lampIdx = 0;
-      for (let tier = 0; tier < 3; tier++) {
-        const sh = at(1.2 + tier * 0.02, 1.05);
-        const y0 = sh.y - 58 + tier * 16;
-        g.fillStyle(0x4a3420, 1); g.fillRect(sh.x - 8, y0 + 10, 150, 3);
-        for (let i = 0; i < 11; i++) {
-          const lx = sh.x - 2 + i * 13;
-          g.fillStyle(0x3a2818, 1); g.fillRect(lx, y0, 7, 10);
-          g.fillStyle(0xf0e8d0, 0.35); g.fillRect(lx + 1, y0 + 1, 5, 8);
-          // One lamp at the back burns a colour the others don't
-          const odd = tier === 0 && i === 8;
-          g.fillStyle(odd ? 0x5ec0a4 : 0xffb347, odd ? 0.95 : 0.85);
-          g.fillRect(lx + 2, y0 + 3, 3, 4);
-          if (odd) { g.fillStyle(0x5ec0a4, 0.18); g.fillCircle(lx + 3, y0 + 5, 12); }
-          lampIdx++;
-        }
-      }
-      // Attendance ledger on a lectern, east
-      const lc = at(6.2, 2.4);
-      g.fillStyle(0x4a3420, 1); g.fillRect(lc.x - 2, lc.y - 26, 4, 20);
-      g.fillStyle(0x5a3e24, 1); g.fillRect(lc.x - 10, lc.y - 34, 20, 9);
-      g.fillStyle(0xd8c8a0, 1); g.fillRect(lc.x - 8, lc.y - 33, 16, 7);
-      g.fillStyle(0x2a2a2e, 0.8); g.fillRect(lc.x - 6, lc.y - 31, 12, 1);
-      g.fillStyle(0x2a2a2e, 0.6); g.fillRect(lc.x - 6, lc.y - 29, 9, 1);
-      scene.groundLayer.add(g);
-      // Oil and wick table (depth-sorted)
-      const tb = at(4.6, 4.4);
-      const table = scene.add.graphics();
-      table.fillStyle(0x000000, 0.3); table.fillEllipse(tb.x, tb.y + 3, 40, 9);
-      table.fillStyle(0x5a3e24, 1); table.fillRect(tb.x - 20, tb.y - 12, 40, 6);
-      table.fillStyle(0x7a9a8a, 0.8); table.fillRect(tb.x - 14, tb.y - 20, 6, 9); // oil jar
-      table.fillStyle(0xd8d8c8, 0.7); table.fillRect(tb.x + 4, tb.y - 17, 10, 4); // wicks
-      table._sortY = tb.y;
-      scene.objectLayer.add(table);
-      // The whole room breathes lamplight
-      const centre = at(3.5, 3);
-      scene._interiorEmber = { x: centre.x, y: centre.y - 30 };
-    },
+    entry: { x: 4, y: 5.8 },
+    exit: { x: 4, y: 6.7, radius: 0.75, to: 'miedzno', spawn: { x: 5.42, y: 11.25 } },
+    painted: 'lamphouse',
+    figureTint: [255, 214, 158],
+    solids: [[1, 1, 7, 1.5], [1, 1, 1.5, 7], [3.9, 3.8, 5.5, 4.8], [6.0, 1.9, 6.7, 2.4], [1, 6.2, 2.35, 7], [1.4, 5.0, 2.2, 5.5]],
+    // Every lamp is somebody. One burns a colour the others don't.
+    glows: [{ x: 4.25, y: 4.25, z: 0.78, size: 74 }, { x: 6.62, y: 1.99, z: 1.2, size: 46 },
+      { x: 5.35, y: 1.15, z: 2.2, size: 62, tint: 0x5ef0c4, a: 0.9 },
+      ...[0, 1, 2].flatMap((t) => [1.6, 2.8, 4.1, 6.2].map((x) => ({ x, y: 1.2, z: 0.98 + 0.6 * t, size: 76, a: 0.34 }))),
+      ...[0, 1, 2].flatMap((t) => [2.1, 3.7, 5.3].map((y) => ({ x: 1.2, y, z: 0.98 + 0.6 * t, size: 76, a: 0.34 })))],
     npcs: [
       {
-        id: 'golda_lamps', name: 'Golda', x: 2.4, y: 2.6, // at the wick table — clear of the shelves
-        when: () => gameState.gameHour >= 20 || gameState.gameHour < 6,
-        draw(scene, g, f) {
-          g.clear(); const up = f === 1 ? 1 : 0;
-          const px = (x, y, w, h, c, a) => { g.fillStyle(c, a === undefined ? 1 : a); g.fillRect(x, y, w, h); };
-          g.fillStyle(0x000000, 0.3); g.fillEllipse(0, 3, 15, 5);
-          px(-6, -18 - up, 12, 20 + up, 0x4a3a2e);
-          px(-8, -13, 5, 4, 0x3a2818);          // the lamp, raised to a wick
-          px(-7, -12, 3, 2, 0xffd890, 0.9);
-          g.fillStyle(0xffd890, 0.16); g.fillCircle(-6, -11, 10);
-          px(-4, -25 - up, 8, 7, 0xb89478);
-          px(-5, -28 - up, 10, 4, 0x8a6a2a);
-          px(-3, -23 - up, 2, 2, 0x241c14); px(1, -23 - up, 2, 2, 0x241c14);
-        },
+        id: 'golda_lamps', name: 'Golda', x: 4.6, y: 3.4, figure: 'golda', act: true, faces: 1, interactRadius: 2.0, // at the wick table
+        when: () => (gameState.gameHour >= 20 || gameState.gameHour < 6) && !miedznoGathered(),
         dialogue() {
           const ms = gameState.miedznoState;
           if (ms.sawOddLamp && !ms.goldaOddLampTalk) {
@@ -485,7 +391,7 @@ const TOWNS = {
       },
     ],
     examine: [
-      { x: 5.8, y: 1.5, radius: 1.2, prompt: '[E] The odd lamp',
+      { x: 5.35, y: 1.75, radius: 0.95, prompt: '[E] The odd lamp',
         name: 'The Odd Lamp',
         lines: [
           ">Third shelf, ninth from the left. Its flame is verdigris — the exact colour of the hill's tear-streak.",
@@ -497,7 +403,7 @@ const TOWNS = {
           try { saveGame(); } catch (e) {}
           scene.openDialogue('The Odd Lamp', this.lines, null, 'simple');
         } },
-      { x: 6.2, y: 2.8, radius: 1.1, prompt: '[E] The attendance ledger',
+      { x: 6.35, y: 2.75, radius: 0.9, prompt: '[E] The attendance ledger',
         name: 'The Attendance Ledger',
         lines: [
           ">Names, in columns, in a fine hand. Not of the living — of the lamps.",
@@ -521,61 +427,17 @@ const TOWNS = {
       g[8][4] = 0; g[8][5] = 0; // doorway south
       return g;
     })(),
-    entry: { x: 4.5, y: 6.6 },
-    exit: { x: 4.5, y: 7.6, radius: 0.7, to: 'miedzno', spawn: { x: 3.5, y: 22.7 } },
-    furnish(scene) {
-      const off = scene.worldOffset;
-      const at = (cx, cy) => { const i = cartToIso(cx, cy); return { x: i.x + off.x, y: i.y + off.y }; };
-      const g = scene.add.graphics();
-      // File wall, north — zinc-grey drawers floor to ceiling
-      for (let col = 0; col < 6; col++) {
-        for (let row = 0; row < 4; row++) {
-          const d = at(1.4 + col * 1.0, 1.05);
-          const y0 = d.y - 56 + row * 12;
-          g.fillStyle(0x6a7280, 1); g.fillRect(d.x - 6, y0, 14, 10);
-          g.fillStyle(0x8a92a0, 1); g.fillRect(d.x - 6, y0, 14, 2);
-          g.fillStyle(0xe8e8e0, 0.9); g.fillRect(d.x - 1, y0 + 5, 4, 2);
-        }
-      }
-      // The poster, east wall
-      const po = at(7.4, 1.1);
-      g.fillStyle(0xe8e8e0, 1); g.fillRect(po.x - 11, po.y - 52, 22, 28);
-      g.fillStyle(0x5a3a70, 1); g.fillRect(po.x - 11, po.y - 52, 22, 5);
-      g.fillStyle(0x2a2a2e, 0.8);
-      g.fillRect(po.x - 8, po.y - 43, 16, 1); g.fillRect(po.x - 8, po.y - 40, 16, 1);
-      g.fillRect(po.x - 8, po.y - 37, 12, 1); g.fillRect(po.x - 8, po.y - 34, 14, 1);
-      g.fillRect(po.x - 8, po.y - 31, 9, 1);
-      scene.groundLayer.add(g);
-      // The counter — a bar of official distance (depth-sorted)
-      const ct = at(4.5, 3.6);
-      const counter = scene.add.graphics();
-      counter.fillStyle(0x000000, 0.3); counter.fillEllipse(ct.x, ct.y + 4, 70, 12);
-      counter.fillStyle(0x6a7280, 1); counter.fillRect(ct.x - 36, ct.y - 16, 72, 18);
-      counter.fillStyle(0x8a92a0, 1); counter.fillRect(ct.x - 36, ct.y - 16, 72, 3);
-      // form stacks + the little bell
-      counter.fillStyle(0xe8e8e0, 1); counter.fillRect(ct.x - 28, ct.y - 21, 12, 5);
-      counter.fillStyle(0xd8d8d0, 1); counter.fillRect(ct.x - 26, ct.y - 23, 12, 4);
-      counter.fillStyle(0xb08d57, 1); counter.fillEllipse(ct.x + 22, ct.y - 19, 8, 6);
-      counter.fillStyle(0x8a6a3a, 1); counter.fillRect(ct.x + 21, ct.y - 23, 2, 3);
-      counter._sortY = ct.y;
-      scene.objectLayer.add(counter);
-      // No ember here. The office is lit by nothing in particular.
-    },
+    entry: { x: 5, y: 6.8 },
+    exit: { x: 5, y: 7.7, radius: 0.75, to: 'miedzno', spawn: { x: 3.5, y: 23.1 } },
+    painted: 'office',
+    figureTint: [214, 226, 234],
+    solids: [[1, 1, 8, 1.55], [3.1, 3.2, 7.75, 4.05], [1, 4.4, 1.7, 7.0], [3.5, 5.1, 6.3, 5.35], [6.7, 1, 8, 1.95]],
+    // No fire here. The office is lit by nothing in particular.
+    glows: [{ x: 7.25, y: 3.55, z: 1.12, size: 60, tint: 0xa8e8d0, a: 0.5 }],
     npcs: [
       {
-        id: 'pin_office', name: 'Enumerator Pin', x: 4.2, y: 2.4,
+        id: 'pin_office', name: 'Enumerator Pin', x: 5.2, y: 2.5, figure: 'pin', act: true, faces: 1, interactRadius: 2.0,
         when: () => gameState.gameHour >= 6 && gameState.gameHour < 20,
-        draw(scene, g, f) {
-          g.clear(); const up = f === 1 ? 1 : 0;
-          const px = (x, y, w, h, c, a) => { g.fillStyle(c, a === undefined ? 1 : a); g.fillRect(x, y, w, h); };
-          g.fillStyle(0x000000, 0.3); g.fillEllipse(0, 3, 13, 5);
-          px(-5, -17 - up, 10, 19 + up, 0x7a828e);
-          px(-8, -11 - up, 4, 6, 0xe8e8e0);
-          px(3, -8, 2, 2, 0x1a1a2e);
-          px(-4, -24 - up, 8, 7, 0xd0b49a);
-          px(-4, -26 - up, 8, 2, 0x4a3a2a);
-          px(-3, -22 - up, 2, 2, 0x241c14); px(1, -22 - up, 2, 2, 0x241c14);
-        },
         dialogue() {
           const ms = gameState.miedznoState;
           if (!ms.pinOfficeTalk) {
@@ -595,20 +457,20 @@ const TOWNS = {
       },
     ],
     examine: [
-      { x: 7.2, y: 1.6, radius: 1.2, prompt: '[E] The poster',
+      { x: 1.4, y: 3.6, radius: 0.95, prompt: '[E] The poster',
         name: 'The Poster',
         lines: [
           ">SURRENDER SENTIMENT. IT IS SAFER MELTED.",
           ">Below, in smaller print: charms of copper, thread, glass, or seed accepted at the crucible daily. Receipts provided. Grief processed in order of arrival.",
           ">Somebody has drawn, very faintly, in pencil, in the corner: a little bell. Ringing.",
         ] },
-      { x: 6.6, y: 3.2, radius: 1.2, prompt: '[E] Ring the counter bell',
+      { x: 6.7, y: 4.4, radius: 0.85, prompt: '[E] Ring the counter bell',
         name: 'The Counter Bell',
         lines: [
           ">You ring the bell. It makes a flat, administrative clink — copper, but copper that has given up.",
           ">Nobody comes. Somewhere in the files, something answers it with one soft knock.",
         ] },
-      { x: 1.8, y: 1.6, radius: 1.4, prompt: '[E] The census drawers',
+      { x: 2.0, y: 1.9, radius: 1.1, prompt: '[E] The census drawers',
         name: 'The Census Drawers', requires: () => gameState.miedznoState.pinOfficeTalk,
         lines: [
           ">You slide one open while Pin is devoted to not noticing.",
@@ -627,129 +489,96 @@ const TOWNS = {
     const N = 24;
     const g = [];
     for (let y = 0; y < N; y++) { g[y] = []; for (let x = 0; x < N; x++) g[y][x] = 0; }
-    // West road in (rows 11-12) to the town crook
+    // Roads (they decide the sound of a footstep and the choice of a path)
     for (let x = 0; x < 17; x++) { g[11][x] = 1; g[12][x] = 1; }
-    // Town lane south from the road
     for (let y = 13; y < 20; y++) { g[y][13] = 1; g[y][14] = 1; }
-    // The hill mass — NE quadrant, blocked
-    for (let y = 0; y <= 8; y++) for (let x = 13; x < N; x++) g[y][x] = 3;
-    // Switchback terrace path carved into the hill (walkable dirt)
-    for (let x = 14; x <= 21; x++) g[8][x] = 1;
-    for (let y = 6; y <= 8; y++) g[y][21] = 1;
-    for (let x = 15; x <= 21; x++) g[6][x] = 1;
-    for (let y = 4; y <= 6; y++) g[y][15] = 1;
-    for (let x = 15; x <= 20; x++) g[4][x] = 1;
-    // Mud around the crucible yard
-    g[19][5] = 4; g[18][6] = 4; g[20][7] = 4;
-    // House footprints (collision)
-    const H = [
-      { x: 5,  y: 14, w: 2, h: 2, lean: 0.05,  name: 'Lamp House',  chimney: true },
-      { x: 9,  y: 14, w: 3, h: 2, lean: -0.07, name: 'The Ladder',  chimney: true },
-      { x: 6,  y: 17, w: 2, h: 2, lean: 0.08,  name: 'Study House', chimney: false },
-      { x: 10, y: 17, w: 2, h: 2, lean: -0.04, name: 'Bread Kiln',  chimney: true },
-      { x: 3,  y: 20, w: 3, h: 2, lean: 0,     name: 'Requisition Office', chimney: false },
-    ];
-    H.forEach(h => {
-      for (let dy = 0; dy < h.h; dy++)
-        for (let dx = 0; dx < h.w; dx++)
-          if (g[h.y + dy]) g[h.y + dy][h.x + dx] = 3;
-    });
+    // Everything solid in the painted town, one mark per tile. The pines are
+    // the forest's edge; the Sleeper lies in the north-east.
+    ['#############...........', '#############...........', '#############...........',
+      '...#...#...#............', '.#..#####...............', '....#####.#.............',
+      '..#.#####...#...........', '....########............', '.....########...........',
+      '.....########...........', '..##................#...', '........................',
+      '#......................#', '............#...........', '.##...............##....',
+      '.##.##...##.......##...#', '.........##.............', '..................##....',
+      '.##...............##...#', '.##.....................', '...###..........##....#.',
+      '...###..........##......', '#....###..##............', '..........##..#...#...##',
+    ].forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') g[y][x] = 3; }));
+    // The Sleeper: blocked, except where the town cut a way up him
+    for (let y = 0; y <= 9; y++) for (let x = 13; x < N; x++) g[y][x] = 3;
+    g[8][13] = 1; g[9][13] = 1;                       // the ramp onto his lower arm
+    for (let x = 14; x <= 22; x++) g[8][x] = 1;       // along it
+    g[7][21] = 1;                                     // steps between the arms
+    for (let x = 15; x <= 22; x++) g[6][x] = 1;       // along the upper arm
+    g[5][15] = 1;                                     // the wooden stair
+    for (let x = 15; x <= 19; x++) g[4][x] = 1;       // the gallery under his eye
+    // How high the ground is there (one unit is a person's height)
+    const heightAt = (x, y) => {
+      if (y > 10.15 || x < 13 || x >= 23) return 0;
+      if (x < 14.05) return y >= 8 ? Math.max(0, Math.min(1, (10.15 - y) / 1.75)) : 0;
+      if (y >= 9.2) return 0;
+      if (x >= 21 && x < 22 && y >= 7 && y < 8.75) return 2 - (y - 7) / 1.75;
+      if (y >= 7.3) return 1;
+      if (x >= 15 && x < 16 && y >= 5 && y < 6.55) return 2 + 1.17 * (6.55 - y) / 1.55;
+      if (y >= 5) return 2;
+      return x < 20 ? 3.17 : 0;
+    };
 
     return {
       id: 'miedzno',
+      entry: { x: 3.2, y: 11.9 },   // in front of the raised barrier
       name: 'Miedźno',
       subtitle: 'The Copper Hill',
       size: N,
       map: g,
-      houses: H,
+      heightAt,
+      painted: 'miedzno',
+      houses: [],
       shrines: [],
       markers: [],
       journalHeader: 'M I E D Ź N O',
       pageNumeral: 'II.',
-      // Verdigris grade — oxidized copper over everything; no warm centre
-      groundGrade: { r: 0.62, g: 0.86, b: 0.8, warmCenter: false },
       interiors: {}, patrols: [], checkpoints: [], charms: [], zLevels: null,
       doors: [
-        { x: 10.6, y: 16.15, radius: 0.55, to: 'ladder_interior',
+        { x: 9.6, y: 10.35, radius: 0.6, to: 'ladder_interior',
           prompt: '[E] Enter The Ladder' },
-        { x: 5.4, y: 16.15, radius: 0.55, to: 'lamphouse_interior',
+        { x: 5.42, y: 10.35, radius: 0.6, to: 'lamphouse_interior',
           prompt: '[E] Enter the lamp house',
           // The lamps are particular about strangers — Golda vouches first
           requires: () => gameState.miedznoState.met.golda },
-        { x: 3.5, y: 22.05, radius: 0.55, to: 'records_interior',
+        { x: 3.5, y: 22.4, radius: 0.6, to: 'records_interior',
           prompt: '[E] Enter the Requisition Office' },
       ],
       // First voice of the Copper Hill — examine beats + the climb
       examines: [
         // The climb — only once all three strokes are taught
-        { x: 18, y: 4.4, radius: 1.6, prompt: '[E] Touch the eyelid',
+        { x: 18.4, y: 4.6, radius: 1.5, prompt: '[E] Touch the eyelid',
           name: 'The Sleeper',
           requires: () => {
             const st = miedznoStrokes();
             return st.flame && st.breath && st.bread && !gameState.miedznoState.eyeOpened;
           },
-          lines: [
-            ">The clay is warm. Under your palm, very far down, something turns its attention upward.",
-            ">You take out the copper stylus, and you write, the way three people taught you.",
-            ">The flame's stroke, small, above — Golda's yod. A lamp seen from far off.",
-            ">The breath's stroke, the long slow diagonal — Srulik's line, drawn at the pace of a sleeper's chest.",
-            ">The bread's stroke, small, below — Hana's yod. The crumb that is torn first and given first.",
-            ">Aleph. The letter closes. And the hill opens its eye.",
-            ">It is not like being seen. It is like being COUNTED — by something that has never once lost count of anyone.",
-            ">In the amber of the iris, seven names hang arranged like a recipe. You know, without being told, how they are to be taken: read reflected. Attended nightly. Answered the same, not fast.",
-            ">The seventh name is not written yet. The eye holds your gaze a moment on that empty line — not a threat. A vacancy. ADMINISTRATIVE.",
-            ">Then the lid comes down, slow, a sleeper turning over. And the tear-streak, for the first time in eleven years, is dry.",
-          ],
-          action(scene) {
-            scene.openDialogue('The Sleeper', this.lines, () => {
-              gameState.miedznoState.eyeOpened = true;
-              gameState.miedznoState.fragment2Collected = true;
-              gameState.inventory.push('cure_codex_fragment_2');
-              try { addJournalEntry('sleeper_eye'); addJournalEntry('fragment_two'); } catch (e) {}
-              try { saveGame(); } catch (e) {}
-              try { scene.showItemNotification('The second fragment of the Cure Codex — the names — is yours.'); } catch (e) {}
-              // The hill exhales: one slow verdigris bloom over the eye
-              try {
-                const iso = cartToIso(18, 4.4);
-                const wx = iso.x + scene.worldOffset.x, wy = iso.y + scene.worldOffset.y - 30;
-                const flare = scene.add.graphics().setDepth(997);
-                const proxy = { t: 0 };
-                scene.tweens.add({
-                  targets: proxy, t: 1, duration: 4200, ease: 'Sine.easeOut',
-                  onUpdate: () => {
-                    flare.clear();
-                    flare.fillStyle(0x5ec0a4, 0.4 * (1 - proxy.t));
-                    flare.fillCircle(wx, wy, 14 + proxy.t * 90);
-                    flare.fillStyle(0xffd890, 0.5 * (1 - proxy.t));
-                    flare.fillEllipse(wx, wy, 30 * (1 - proxy.t * 0.4), 12 * (1 - proxy.t * 0.4));
-                  },
-                  onComplete: () => flare.destroy(),
-                });
-                scene.playKnockThump && scene.playKnockThump(true);
-              } catch (e) {}
-            }, 'ornate');
-          } },
+          action(scene) { scene.playEyeOpening(); } },
         // After — the world remembers what happened here
-        { x: 18, y: 4.4, radius: 1.6, prompt: '[E] The eyelid',
+        { x: 18.4, y: 4.6, radius: 1.5, prompt: '[E] The eyelid',
           name: 'The Sleeper',
           requires: () => gameState.miedznoState.eyeOpened,
           lines: [
             ">Closed again — but differently. The way a door is shut when someone means to come back through it.",
             ">The clay under your palm is warm, and the warmth follows your hand.",
           ] },
-        { x: 18, y: 4.4, radius: 1.6, prompt: '[E] The tear-streak',
+        { x: 18.4, y: 4.6, radius: 1.5, prompt: '[E] The tear-streak',
           name: 'The Tear-Streak',
           requires: () => !gameState.miedznoState.eyeOpened,
           lines: [
             ">The verdigris streak runs from the closed eye, as if the hill has been crying very slowly for a very long time.",
             ">Up close, the eyelid is not rock. It is clay. And it is warm.",
           ] },
-        { x: 15.5, y: 9.6, radius: 1.4, prompt: '[E] The offering ledge',
+        { x: 17.05, y: 10.3, radius: 1.1, prompt: '[E] The offering ledge',
           name: 'The Offering Ledge',
           lines: [
             ">Bread crumbs on a stone ledge by the sealed gate. Someone still tears a crust for the Skarbnik, quota or no quota.",
           ] },
-        { x: 12.8, y: 17.8, radius: 1.2, prompt: '[E] The recipe shelf',
+        { x: 11.6, y: 15.8, radius: 1.0, prompt: '[E] The recipe shelf',
           name: 'The Recipe Shelf',
           requires: () => gameState.miedznoState.met.hana,
           lines: [
@@ -762,7 +591,7 @@ const TOWNS = {
             try { saveGame(); } catch (e) {}
             scene.openDialogue('The Recipe Shelf', this.lines, null, 'simple');
           } },
-        { x: 6, y: 19.2, radius: 1.5, prompt: '[E] The crucible',
+        { x: 7.1, y: 23.1, radius: 1.2, prompt: '[E] The crucible',
           name: 'The Crucible',
           lines: [
             ">The pot is half full of surrendered charms. Copper remembers hands. Melted copper remembers nothing.",
@@ -771,37 +600,18 @@ const TOWNS = {
       ],
       // Listening posts for the Hour of Knocking (21:00-22:00)
       knockPosts: [
-        { id: 'rail',  x: 15.8, y: 10.2, label: 'rail',
+        { id: 'rail',  x: 19.2, y: 10.5, label: 'rail',
           pattern: [0, 620, 1500] },
-        { id: 'stone', x: 17,   y: 8,    label: 'listening stone',
+        { id: 'stone', x: 17,   y: 8.3,  label: 'listening stone',
           pattern: [0, 450, 900, 1900] },
       ],
       // ── The residents (generic town-NPC system — see 11-game-townnpcs) ──
       npcs: (() => {
-        // Compact painter helper shared by the Miedźno cast
-        const P = (g) => (x, y, w, h, c, a) => { g.fillStyle(c, a === undefined ? 1 : a); g.fillRect(x, y, w, h); };
-        const shadow = (g, w) => { g.fillStyle(0x000000, 0.3); g.fillEllipse(0, 3, w, 5); };
         const met = (id) => gameState.miedznoState.met[id];
         const meet = (id) => { gameState.miedznoState.met[id] = true; try { saveGame(); } catch (e) {} };
         return [
           {
-            id: 'srulik', name: 'Srulik', x: 7.6, y: 19.4, hideAtNight: true,
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 16);
-              px(-6, -20 - up, 12, 22 + up, 0x241c2a);          // long dark coat
-              px(-6, -20 - up, 12, 2, 0x2e2436);
-              px(-6, -2, 12, 2, 0x18121e);
-              px(-11, -13 - up, 6, 8, 0x6a4828);                // the ledger
-              px(-11, -13 - up, 6, 1, 0x8a6a3a);
-              px(-10, -11 - up, 4, 1, 0xd8c8a0);
-              px(-4, -27 - up, 8, 7, 0xc0a084);                 // head
-              px(-4, -21 - up, 8, 1, 0xa88a6e);
-              px(-4, -29 - up, 8, 3, 0x181420);                 // cap
-              px(-3, -20 - up, 6, 3, 0xe0dcc8);                 // short beard
-              px(4, -8, 2, 2, 0x1a1a2e);                        // inked fingers
-              px(-3, -25 - up, 2, 1, 0x241c14); px(1, -25 - up, 2, 1, 0x241c14);
-            },
+            id: 'srulik', name: 'Srulik',
             dialogue() {
               const st = miedznoStrokes();
               if (met('srulik') && (gameState.miedznoState.knocksAnswered || []).length > 0 && !st.breath) {
@@ -837,21 +647,7 @@ const TOWNS = {
             },
           },
           {
-            id: 'golda', name: 'Golda', x: 6.6, y: 16.5, hideAtNight: true, // at night she is INSIDE, attending
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 15);
-              px(-6, -18 - up, 12, 20 + up, 0x4a3a2e);          // wool dress
-              px(-6, -18 - up, 12, 2, 0x5a4838);
-              px(-7, -9, 3, 2, 0xffd890, 0.9);                  // the lamp in hand
-              px(-8, -12, 5, 4, 0x3a2818);
-              g.fillStyle(0xffd890, 0.18); g.fillCircle(-6, -10, 9);
-              px(-4, -25 - up, 8, 7, 0xb89478);                 // head
-              px(-5, -28 - up, 10, 4, 0x8a6a2a);                // amber scarf
-              px(-4, -29 - up, 8, 1, 0xa8843a);
-              px(-3, -23 - up, 2, 2, 0x241c14); px(1, -23 - up, 2, 2, 0x241c14);
-              px(-1, -19 - up, 3, 1, 0x8a5a44);
-            },
+            id: 'golda', name: 'Golda',
             dialogue() {
               if (!met('golda')) {
                 return { lines: [
@@ -866,21 +662,7 @@ const TOWNS = {
             },
           },
           {
-            id: 'cyla', name: 'Cyla', x: 9.6, y: 16.6, hideAtNight: true, // night: behind her own bar
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 16);
-              px(-6, -19 - up, 12, 21 + up, 0x5a3a28);          // innkeeper apron brown
-              px(-5, -12 - up, 10, 9, 0xd0c09a);                // apron front
-              px(-5, -12 - up, 10, 1, 0xb0a07e);
-              px(-4, -26 - up, 8, 7, 0xc49a7a);                 // head
-              px(-5, -29 - up, 10, 4, 0x6a2430);                // madder kerchief
-              px(3, -26 - up, 2, 3, 0x561c28);                  // kerchief tail
-              px(-3, -24 - up, 2, 2, 0x241c14); px(1, -24 - up, 2, 2, 0x241c14);
-              px(-1, -20 - up, 3, 1, 0x8a4a34);                 // set mouth
-              px(6, -10 - up, 2, 4, 0x8a8a92);                  // key ring at her belt
-              g.lineStyle(1, 0x8a8a92, 1); g.strokeCircle(7, -12 - up, 2);
-            },
+            id: 'cyla', name: 'Cyla',
             dialogue() {
               if (!met('cyla')) {
                 return { lines: [
@@ -895,23 +677,7 @@ const TOWNS = {
             },
           },
           {
-            id: 'hana', name: 'Hana', x: 11.5, y: 19.3, hideAtNight: true,
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 16);
-              px(-6, -18 - up, 12, 20 + up, 0x7a4a2a);          // warm work dress
-              px(-6, -18 - up, 12, 2, 0x8a5a34);
-              px(-7, -12 - up, 3, 6, 0x7a4a2a);                 // strong forearms
-              px(7, -12 - up, 2, 6, 0x7a4a2a);
-              px(-7, -6 - up, 3, 2, 0xc49a7a); px(7, -6 - up, 2, 2, 0xc49a7a);
-              px(-6, -7 - up, 1, 1, 0x8a4a34); px(8, -8 - up, 1, 1, 0x8a4a34); // burn scars
-              px(-9, -10 - up, 3, 8, 0xd8c8a0);                 // the bread peel
-              px(-9, -18 - up, 2, 9, 0x8a6a3a);
-              px(-4, -25 - up, 8, 7, 0xc49a7a);                 // head
-              px(-5, -28 - up, 10, 4, 0xd0c09a);                // flour-dusted linen cap
-              px(-3, -23 - up, 2, 2, 0x241c14); px(1, -23 - up, 2, 2, 0x241c14);
-              px(-1, -19 - up, 4, 1, 0x9a5a3e);                 // warm mouth
-            },
+            id: 'hana', name: 'Hana',
             dialogue() {
               const st = miedznoStrokes();
               if (met('hana') && gameState.miedznoState.sawMirrorRecipes && !st.bread) {
@@ -940,22 +706,8 @@ const TOWNS = {
             },
           },
           {
-            id: 'mendel', name: 'Mendel', x: 13.6, y: 10.4, hideAtNight: false, // knocking hour is HIS hour
+            id: 'mendel', name: 'Mendel',
             interactRadius: 1.9,
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const tap = f === 1 ? 1 : 0;
-              shadow(g, 12);
-              // Small boy crouched, one ear toward the rail
-              px(-5, -12, 10, 13, 0x3a4a5a);                    // patched coat
-              px(-5, -12, 10, 1, 0x4a5a6a);
-              px(-1, -6, 3, 3, 0x2e3e4e);                       // patch
-              px(-4, -18, 8, 7, 0xd0a884);                      // head, tilted low
-              px(-4, -20, 8, 3, 0x2a1a0e);                      // mop of hair
-              px(-3, -15, 2, 2, 0x241c14); px(1, -15, 2, 2, 0x241c14);
-              // The tapping hand — knuckle down on the rail
-              px(5, -3 - tap, 3, 2, 0xd0a884);
-              px(4, -1, 6, 1, 0x8a92a0);                        // the rail
-            },
             dialogue(scene) {
               if (!met('mendel')) {
                 return { lines: [
@@ -973,21 +725,7 @@ const TOWNS = {
             },
           },
           {
-            id: 'vosk', name: 'Overseer Vosk', x: 4.5, y: 22.3, hideAtNight: true,
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 15);
-              px(-6, -20 - up, 12, 22 + up, 0x6a7280);          // zinc-grey uniform
-              px(-6, -20 - up, 12, 2, 0x8a92a0);
-              px(-6, -12 - up, 12, 2, 0x5a3a70);                // bruised-purple sash
-              px(6, -14 - up, 3, 8, 0xe8e8e0);                  // the tally, always in hand
-              px(6, -14 - up, 3, 1, 0x8a92a0);
-              px(-4, -27 - up, 8, 7, 0xc8b09c);                 // composed face
-              px(-5, -30 - up, 10, 4, 0x6a7280);                // peaked cap
-              px(-2, -29 - up, 5, 1, 0x5a3a70);
-              px(-3, -25 - up, 2, 1, 0x241c14); px(1, -25 - up, 2, 1, 0x241c14); // level eyes
-              px(-1, -21 - up, 3, 1, 0x9a8474);                 // thin mouth
-            },
+            id: 'vosk', name: 'Overseer Vosk',
             dialogue() {
               if (!met('vosk')) {
                 return { lines: [
@@ -1002,20 +740,7 @@ const TOWNS = {
             },
           },
           {
-            id: 'pin', name: 'Enumerator Pin', x: 3.6, y: 12.6, hideAtNight: true,
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 13);
-              px(-5, -17 - up, 10, 19 + up, 0x7a828e);          // junior grey, ill-fitting
-              px(-5, -17 - up, 10, 1, 0x8a92a0);
-              px(-8, -11 - up, 4, 6, 0xe8e8e0);                 // clipboard hugged close
-              px(-8, -11 - up, 4, 1, 0x6a7280);
-              px(3, -8, 2, 2, 0x1a1a2e);                        // ink to the second knuckle
-              px(-4, -24 - up, 8, 7, 0xd0b49a);                 // young face
-              px(-4, -26 - up, 8, 2, 0x4a3a2a);                 // untidy hair
-              px(-3, -22 - up, 2, 2, 0x241c14); px(1, -22 - up, 2, 2, 0x241c14);
-              px(-1, -18 - up, 2, 1, 0x9a6a54);                 // uncertain mouth
-            },
+            id: 'pin', name: 'Enumerator Pin',
             dialogue() {
               if (!met('pin')) {
                 return { lines: [
@@ -1031,180 +756,15 @@ const TOWNS = {
         ];
       })(),
       travels: [
-        { x: 1.5, y: 11.5, radius: 1.4, to: 'wyrdow',
+        { x: 0.9, y: 11.8, radius: 1.2, to: 'wyrdow',
           prompt: '[E] Take the west road home to Wyrdów',
-          spawn: { x: 21.5, y: 11.5 },
+          // a few steps in, so that nobody arrives standing on the way back
+          spawn: { x: 20.1, y: 11.5 },
           line: 'The road west smells of woodsmoke and thread.' },
       ],
-      dress(scene) {
-        const off = scene.worldOffset;
-        const at = (cx, cy) => { const i = cartToIso(cx, cy); return { x: i.x + off.x, y: i.y + off.y }; };
-
-        // ── THE SLEEPER — the hill IS a body. Tile-aligned terrace
-        //    bands climb the mass; the clay face in profile crowns it,
-        //    gazing SW across the town in the crook of its arm ──
-        const s = scene.add.graphics();
-        // Terrace bands: three iso strips over the hill rows, each a
-        // parallelogram following the tile grid (not smooth mounds)
-        const band = (rowY, x0, x1, topCol, faceCol, h) => {
-          const a = at(x0, rowY), b = at(x1, rowY);
-          // Face (vertical drop)
-          s.fillStyle(faceCol, 1);
-          s.beginPath();
-          s.moveTo(a.x, a.y); s.lineTo(b.x, b.y);
-          s.lineTo(b.x, b.y - h); s.lineTo(a.x, a.y - h);
-          s.closePath(); s.fillPath();
-          // Top lip highlight
-          s.fillStyle(topCol, 1);
-          s.beginPath();
-          s.moveTo(a.x, a.y - h); s.lineTo(b.x, b.y - h);
-          s.lineTo(b.x + TILE_W / 2, b.y - h - TILE_H / 2);
-          s.lineTo(a.x + TILE_W / 2, a.y - h - TILE_H / 2);
-          s.closePath(); s.fillPath();
-        };
-        band(9, 13, 23.5, 0x5a6a5e, 0x46554c, 26);   // lowest terrace
-        band(7, 14.5, 23.5, 0x64746a, 0x4e5f56, 24); // middle
-        band(5, 15.5, 23.5, 0x6e7f74, 0x56675e, 22); // upper
-        // Copper seams glinting in the terrace faces
-        s.fillStyle(0xb8742c, 0.7);
-        const seams = [[15, 8.7], [18, 8.8], [21, 8.6], [17, 6.8], [20, 6.7], [18, 4.8]];
-        seams.forEach(([sx, sy]) => {
-          const p = at(sx, sy);
-          s.fillRect(p.x - 1, p.y - 14, 2, 8);
-        });
-
-        // The face — one continuous clay PROFILE silhouette resting on
-        // the upper terrace, gazing SW. A single polygon reads as a face
-        // where bolted-on shapes never did.
-        const hd = at(19.5, 2.2);
-        const P = [
-          [-14, -78],  // crown
-          [-44, -66],  // forehead
-          [-48, -50],  // brow ridge
-          [-44, -46],  // bridge dip
-          [-70, -32],  // nose tip
-          [-50, -26],  // under-nose
-          [-56, -18],  // upper lip
-          [-50, -12],  // mouth corner
-          [-58, -6],   // lower lip
-          [-40, 6],    // chin
-          [-10, 14],   // jaw
-          [36, 12],    // jaw back
-          [58, -14],   // ear line
-          [54, -52],   // skull back
-          [24, -74],   // crown back
-        ];
-        s.fillStyle(0x6e7f74, 1);
-        s.beginPath();
-        s.moveTo(hd.x + P[0][0], hd.y + P[0][1]);
-        for (let i = 1; i < P.length; i++) s.lineTo(hd.x + P[i][0], hd.y + P[i][1]);
-        s.closePath(); s.fillPath();
-        // Cheek/jaw shading (kept INSIDE the silhouette)
-        s.fillStyle(0x5c6c62, 0.7);
-        s.fillEllipse(hd.x + 22, hd.y - 22, 56, 58);
-        s.fillStyle(0x76877c, 0.6);
-        s.fillEllipse(hd.x - 26, hd.y - 44, 34, 30); // brow light
-        // The closed eye — a long lid at rest for eleven years
-        s.fillStyle(0x2e3832, 1); s.fillRect(hd.x - 40, hd.y - 40, 26, 4);
-        s.fillStyle(0x232b26, 0.9); s.fillRect(hd.x - 38, hd.y - 36, 22, 2);
-        // Verdigris tear-streak from the eye's outer corner down the cheek
-        s.fillStyle(0x4aa08a, 0.85);
-        s.fillRect(hd.x - 20, hd.y - 36, 5, 28);
-        s.fillRect(hd.x - 18, hd.y - 8, 4, 14);
-        s.fillStyle(0x5ec0a4, 0.55); s.fillRect(hd.x - 19, hd.y - 34, 2, 24);
-        // The scraped forehead — a paler gouge where the truth was
-        s.fillStyle(0x8a9a8e, 1); s.fillRect(hd.x - 40, hd.y - 66, 32, 9);
-        s.fillStyle(0x9aab9e, 0.6); s.fillRect(hd.x - 37, hd.y - 63, 25, 3);
-        s.fillStyle(0x3a463e, 0.5); s.fillRect(hd.x - 40, hd.y - 57, 32, 2);
-        scene.groundLayer.add(s);
-
-        // ── Timber headframe on the second terrace ──
-        const hf = at(21, 5.2);
-        const f = scene.add.graphics();
-        f.fillStyle(0x000000, 0.3); f.fillEllipse(hf.x, hf.y + 2, 30, 7);
-        f.fillStyle(0x3a2c1c, 1);
-        f.fillRect(hf.x - 12, hf.y - 44, 4, 46); f.fillRect(hf.x + 8, hf.y - 44, 4, 46);
-        f.fillRect(hf.x - 14, hf.y - 48, 28, 5);
-        f.lineStyle(2, 0x2c2014, 1);
-        f.beginPath(); f.moveTo(hf.x - 10, hf.y - 40); f.lineTo(hf.x + 10, hf.y - 4); f.strokePath();
-        f.beginPath(); f.moveTo(hf.x + 10, hf.y - 40); f.lineTo(hf.x - 10, hf.y - 4); f.strokePath();
-        // The great wheel
-        f.lineStyle(3, 0x4a3a24, 1); f.strokeCircle(hf.x, hf.y - 52, 9);
-        f.lineStyle(1, 0x4a3a24, 1);
-        f.beginPath(); f.moveTo(hf.x - 9, hf.y - 52); f.lineTo(hf.x + 9, hf.y - 52); f.strokePath();
-        f.beginPath(); f.moveTo(hf.x, hf.y - 61); f.lineTo(hf.x, hf.y - 43); f.strokePath();
-        f._sortY = hf.y;
-        scene.objectLayer.add(f);
-
-        // ── Sealed mine gate at the hill base + the Skarbnik's ledge ──
-        const mg = at(14.5, 9.4);
-        const m = scene.add.graphics();
-        m.fillStyle(0x000000, 0.3); m.fillEllipse(mg.x, mg.y + 3, 40, 8);
-        m.fillStyle(0x3a2c1c, 1); m.fillRect(mg.x - 20, mg.y - 30, 5, 32);
-        m.fillRect(mg.x + 15, mg.y - 30, 5, 32);
-        m.fillRect(mg.x - 22, mg.y - 34, 44, 6);
-        m.fillStyle(0x1a1410, 1); m.fillRect(mg.x - 15, mg.y - 28, 30, 30); // dark mouth
-        m.fillStyle(0x4a3a24, 1); // boards
-        m.fillRect(mg.x - 16, mg.y - 22, 32, 4); m.fillRect(mg.x - 16, mg.y - 12, 32, 4);
-        // Skarbnik shrine ledge with crumbs
-        m.fillStyle(0x544430, 1); m.fillRect(mg.x + 22, mg.y - 12, 14, 3);
-        m.fillStyle(0xc8a468, 1); m.fillRect(mg.x + 25, mg.y - 15, 4, 3);
-        m.fillStyle(0xe8dfc0, 0.6); m.fillRect(mg.x + 30, mg.y - 14, 2, 2);
-        m._sortY = mg.y;
-        scene.objectLayer.add(m);
-
-        // ── West entry checkpoint — zinc, straight lines, polite ──
-        const cp = at(3, 11.5);
-        const c = scene.add.graphics();
-        c.fillStyle(0x000000, 0.3); c.fillEllipse(cp.x, cp.y + 4, 70, 9);
-        // Booth
-        c.fillStyle(0x8a92a0, 1); c.fillRect(cp.x - 30, cp.y - 34, 20, 36);
-        c.fillStyle(0xa8b0bc, 1); c.fillRect(cp.x - 30, cp.y - 34, 20, 3);
-        c.fillStyle(0x2a3040, 0.9); c.fillRect(cp.x - 26, cp.y - 28, 12, 9); // window
-        c.fillStyle(0x5a3a70, 0.9); c.fillRect(cp.x - 30, cp.y - 14, 20, 3); // stripe
-        // Barrier arm across the road
-        c.fillStyle(0x6a7280, 1); c.fillRect(cp.x - 8, cp.y - 16, 4, 18);
-        c.fillStyle(0xa8b0bc, 1); c.fillRect(cp.x - 6, cp.y - 16, 46, 4);
-        c.fillStyle(0x5a3a70, 0.9);
-        c.fillRect(cp.x + 2, cp.y - 16, 6, 4); c.fillRect(cp.x + 16, cp.y - 16, 6, 4); c.fillRect(cp.x + 30, cp.y - 16, 6, 4);
-        c._sortY = cp.y;
-        scene.objectLayer.add(c);
-        const note = scene.add.text(cp.x, cp.y - 44,
-          'PRESENT PERMIT ON ENTRY\n(the office is not receiving — Act 2 under construction)', {
-          fontFamily: 'monospace', fontSize: '9px', color: '#c8ccd4',
-          align: 'center', stroke: '#14141e', strokeThickness: 3,
-        }).setOrigin(0.5, 1).setDepth(600);
-        note._sortY = cp.y - 1;
-        scene.objectLayer.add(note);
-
-        // ── Crucible yard by the Requisition Office — the melting-down ──
-        const cr = at(5.5, 18.8);
-        const q = scene.add.graphics();
-        q.fillStyle(0x000000, 0.3); q.fillEllipse(cr.x, cr.y + 3, 34, 7);
-        q.fillStyle(0x4a4a52, 1); q.fillRect(cr.x - 10, cr.y - 16, 20, 18);
-        q.fillStyle(0x5a5a64, 1); q.fillRect(cr.x - 10, cr.y - 16, 20, 3);
-        q.fillStyle(0xff7b2a, 0.9); q.fillRect(cr.x - 6, cr.y - 12, 12, 4); // melt glow
-        q.fillStyle(0xffc878, 0.18); q.fillCircle(cr.x, cr.y - 10, 16);
-        // The queue's surrendered charms — a sad little pile
-        q.fillStyle(0xb8742c, 0.9);
-        q.fillRect(cr.x + 14, cr.y - 4, 3, 2); q.fillRect(cr.x + 18, cr.y - 6, 2, 3);
-        q.fillRect(cr.x + 16, cr.y - 2, 4, 2);
-        q._sortY = cr.y;
-        scene.objectLayer.add(q);
-
-        // ── Pines on the west approach ──
-        const pg = scene.add.graphics();
-        [[4, 8.6], [7, 9.2], [10, 8.4], [4, 14.6], [8, 15.2]].forEach(([px, py]) => {
-          const p = at(px, py);
-          pg.fillStyle(0x000000, 0.3); pg.fillEllipse(p.x, p.y + 2, 18, 5);
-          pg.fillStyle(0x1c2a20, 1);
-          pg.fillTriangle(p.x, p.y - 44, p.x - 12, p.y - 6, p.x + 12, p.y - 6);
-          pg.fillStyle(0x24342a, 1);
-          pg.fillTriangle(p.x, p.y - 46, p.x - 9, p.y - 20, p.x + 9, p.y - 20);
-          pg.fillStyle(0x141e12, 1); pg.fillRect(p.x - 2, p.y - 6, 4, 7);
-        });
-        scene.groundLayer.add(pg);
-      },
+      // The pictures are laid out in 13-painted-world; how they were made is in
+      // tools/art
+      dress(scene) { if (scene.hasPaint()) scene.paintMiedzno(); },
     };
   })(),
 };
@@ -1245,8 +805,8 @@ const BABA = {
 // Age ~9. Sits on the idol base. Carries a jar of dead fireflies she
 // insists are sleeping. Unnervingly calm. First contact in Wyrdów.
 const ZUZKA = {
-  cartX: CENTER - 0.5,
-  cartY: CENTER - 1.8,
+  cartX: CENTER + 0.75,   // on the edge of the idol's stone steps
+  cartY: CENTER - 0.35,
   interactRadius: 2.0,
 };
 
@@ -1256,8 +816,8 @@ const ZUZKA = {
 const EZRA = {
   // Moved north — sits just outside the Weaver's house on the northern row
   // of buildings, well clear of Baba Elżbieta on the eastern side.
-  cartX: 6.5,
-  cartY: 6.5, // in front of the top-left house, near the road but not on it
+  cartX: 7.3,
+  cartY: 7.5, // under the awning of the top-left house, before its open window
   interactRadius: 2.2,
 };
 
@@ -1276,7 +836,7 @@ const DZIADEK = {
 // During the day she IS Marta. At dawn and dusk an Ibbur — a wandering
 // righteous soul — speaks through her with eyes half-closed.
 const MARTA = {
-  cartX: 4.2,
+  cartX: 6.2,
   cartY: 13.5,
   interactRadius: 2.0,
 };
@@ -1662,6 +1222,10 @@ Object.assign(JOURNAL_ENTRIES, {
     title: 'Cure Codex — The Second Fragment', type: 'quest', category: 'The Cure', town: 'miedzno',
     text: "Seven names, arranged like a recipe, held in the amber of the Sleeper's iris. Not ingredients — attendances. To be read reflected, the way Hana reads. Attended nightly, the way Golda attends. Answered the same, not fast, the way the hill answers. The seventh line is empty — VACANT, you might say. ADMINISTRATIVE. The Cure is not a substance. It is a way of keeping people lit.",
   },
+  one_short: {
+    title: 'One Entry Short', type: 'observe', category: 'Discovery', town: 'miedzno',
+    text: "The Overseer's ledger came out one entry short on the evening I left. The Enumerator looked at me for as long as it takes to read a name, and wrote nothing. I think that was the bravest thing anyone did in Miedźno all week.",
+  },
   ladder_room: {
     title: 'The Room That Stays Hers', type: 'observe', category: 'Discovery', town: 'miedzno',
     text: "At the head of The Ladder's stairs there is a door marked VACANT — ADMINISTRATIVE, and under it, in pencil, in a second hand: no. Eleven years ago a woman lodged here, paid in advance, and went up the hill. Cyla keeps the room made. The lock is polished from being checked, never from being opened. Some vacancies are a kind of attendance.",
@@ -1832,13 +1396,19 @@ const BABA_DIALOGUE = {
   ],
 
   // ─── SCENE 5: Act 2+ — First Return ──────────────────────────────
+  // Act 1 is over and the traveller has not left yet
+  act2_beforeRoad: [
+    ">She looks at you, then at the east road, then at you again.",
+    "Miedźno. Srulik. I have said it once already, and I don't enjoy repeating good advice.",
+  ],
+
   // Optional callback scene for later acts.
   // Baba gives the burnt braid keepsake.
   act2_firstReturn: [
     "You came back. I didn't think you would. I hoped, but I'm old enough not to confuse hoping with expecting.",
     "Sit down. Tell me what the roads showed you. Leave nothing out — even the parts that don't make sense. Especially those parts.",
     ">After you share your progress.",
-    "Hmm. The midpoint twist — yes. I suspected. My mother suspected before me. There's a difference between a cure that fails and a cure that is made to fail. One is tragedy. The other is a choice someone made and hoped you'd never find out about.",
+    "Hmm. Yes. I suspected. My mother suspected before me. There's a difference between a cure that fails and a cure that is made to fail. One is tragedy. The other is a choice someone made and hoped you'd never find out about.",
     "You're going to find out about it. That's what the mark is for.",
     ">She stands, slower than before.",
     "I won't be here when you come back next time. Don't make that face — I'm not dying. I'm moving. The Regency has filed a compliance review on the village and I have approximately four days before they send someone who actually knows what they're looking for. I'll be in the forest. The domovoi knows where.",

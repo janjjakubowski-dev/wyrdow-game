@@ -86,6 +86,11 @@ Object.assign(GameScene.prototype, {
     this.objectLayer = this.add.container(0, 0);
     this.dustParticles = [];
 
+    this._interiorEmber = null; this._interiorBaba = null;
+    this._pairs = null; this._heroFig = null; this._heroPose = null; this._folk = null; this._halos = null;
+    const painted = !!T.painted && this.hasPaint();
+    if (painted) this.paintRoom();
+    else {
     // ── Wood plank floor — hand-lit diamonds, warmer near the stove ──
     const floor = this.add.graphics();
     for (let y = 1; y < T.size - 1; y++) {
@@ -138,6 +143,7 @@ Object.assign(GameScene.prototype, {
     //    carries its own furnish(scene) on the TownDefinition ──
     if (T.id === 'baba_house_interior') this._furnishBabaHouse();
     if (T.furnish) T.furnish(this);
+    }
 
     // ── Player ──
     this.createPlayer();
@@ -150,9 +156,16 @@ Object.assign(GameScene.prototype, {
     const c = cartToIso(T.size / 2, T.size / 2);
     this._interiorCamTarget = {
       x: c.x + this.worldOffset.x,
-      y: c.y + this.worldOffset.y - 20,
+      y: c.y + this.worldOffset.y - (painted ? 34 : 20),
     };
     this.cameras.main.setZoom(2.1);
+    // A painted room is shown whole, whatever the window
+    this._roomFit = null;
+    if (painted) {
+      const R = this.cache.json.get(this._paintKey())['room_' + T.painted];
+      this._roomFit = { w: R.w, h: R.h };
+      this._interiorCamTarget = { x: R.x + R.w / 2 + this.worldOffset.x, y: R.y + R.h / 2 + this.worldOffset.y };
+    }
 
     // ── Input (mirrors the village bindings; unified in loader cleanup) ──
     const arrowKeys = this.input.keyboard.createCursorKeys();
@@ -188,7 +201,7 @@ Object.assign(GameScene.prototype, {
     this.interactPrompt = this.add.text(0, 0, '', {
       fontFamily: 'Georgia, serif', fontSize: '11px',
       color: '#aa9966', stroke: '#111111', strokeThickness: 3, align: 'center',
-    }).setOrigin(0.5, 1).setDepth(998).setVisible(false);
+    }).setOrigin(0.5, 1).setDepth(998).setVisible(false).setResolution(2.5);
     this._examinePoints = T.examine || [];
 
     // Interior casts ride the same data-driven NPC system as the towns
@@ -207,6 +220,11 @@ Object.assign(GameScene.prototype, {
       this.babaFrame = 0;
       this.drawBabaFrame(0);
       this._interiorBaba = { x: 3.2, y: 3.4 };
+      if (painted) {
+        this.babaGfx.setVisible(false);
+        this._interiorBaba.fig = this.makeFigure('baba');
+        bc.add(this._interiorBaba.fig.c);
+      }
     }
 
     this._setupUICamera();
@@ -317,6 +335,9 @@ Object.assign(GameScene.prototype, {
     // Pin the cosy camera (view centre = scroll + viewport/2, zoom-independent)
     if (this._interiorCamTarget) {
       const cam = this.cameras.main;
+      if (this._roomFit) {
+        cam.setZoom(Phaser.Math.Clamp(Math.min(cam.width / (this._roomFit.w + 16), cam.height / (this._roomFit.h - 6)), 1.2, 2.4));
+      }
       cam.scrollX = this._interiorCamTarget.x - cam.width / 2;
       cam.scrollY = this._interiorCamTarget.y - cam.height / 2;
     }
@@ -329,6 +350,8 @@ Object.assign(GameScene.prototype, {
     this.updatePlayerPosition();
     this.sortObjects();
     this.updateTownNpcs(time, delta);
+    if (this._halos) this.updateRoom(time);
+    if (this._heroFig) this._lightFigure(this._heroFig, this.playerCartX, this.playerCartY);
     // Ember breathing
     if (this._interiorEmber) {
       if (!this._emberGfx) { this._emberGfx = this.add.graphics(); this._emberGfx.setDepth(996); }
@@ -357,7 +380,11 @@ Object.assign(GameScene.prototype, {
       }
       // Slow indoor breathing
       const bt = Math.floor(time / 1600) % 2;
-      if (bt !== this.babaFrame) { this.babaFrame = bt; this.drawBabaFrame(bt); }
+      if (this._interiorBaba.fig) {
+        const dx = this.playerCartX - this._interiorBaba.x, dy = this.playerCartY - this._interiorBaba.y;
+        this.poseFigure(this._interiorBaba.fig, Math.hypot(dx, dy) < 3.4 ? this._dir8(dx, dy) : 0, bt);
+        this._lightFigure(this._interiorBaba.fig, this._interiorBaba.x, this._interiorBaba.y);
+      } else if (bt !== this.babaFrame) { this.babaFrame = bt; this.drawBabaFrame(bt); }
     }
     if (!promptShown) promptShown = this.tryTownNpcInteraction();
     if (!promptShown) {
@@ -369,7 +396,7 @@ Object.assign(GameScene.prototype, {
         const iso = cartToIso(pt.x, pt.y);
         this.interactPrompt.setText(pt.prompt);
         this.interactPrompt.setPosition(iso.x + this.worldOffset.x,
-                                        iso.y + this.worldOffset.y - 40);
+                                        iso.y + this.worldOffset.y - (this._heroFig ? 48 + this._liftPx(pt.x, pt.y) : 40));
         this.interactPrompt.setVisible(true);
         if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
           this.interactPrompt.setVisible(false);

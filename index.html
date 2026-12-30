@@ -270,7 +270,7 @@ const signposts = [
 ];
 
 // Well position
-const WELL = { x: CENTER + 3, y: CENTER + 3 };
+const WELL = { x: CENTER + 1, y: CENTER + 4 };   // in the open, not behind the smith's roof
 
 // ── THREAD KNOT MARKERS — five locations for the crossroads quest ───
 // Each corresponds to a vision sequence when the player places a knot.
@@ -279,7 +279,7 @@ const WELL = { x: CENTER + 3, y: CENTER + 3 };
 const MARKERS = [
   { id: 'idol_base',     x: CENTER - 0.5, y: CENTER + 0.5, name: "The Idol's Base",         placed: false },
   { id: 'hollow_shrine', x: 2,            y: 12,           name: 'The Hollow Shrine',       placed: false },
-  { id: 'baba_house',    x: 17,           y: 10,           name: "Behind Baba's House",     placed: false },
+  { id: 'baba_house',    x: 18.6,         y: 9.35,         name: "Behind Baba's House",     placed: false },
   { id: 'marsh_edge',    x: CENTER - 0.5, y: MAP_SIZE - 3, name: "The Marsh Road's Edge",   placed: false },
   { id: 'dead_tree',     x: MAP_SIZE - 4, y: 3,            name: 'The Dead Tree',           placed: false },
 ];
@@ -298,6 +298,14 @@ const TOWNS = {
     subtitle: 'The Crossroads Village',
     size: MAP_SIZE,
     map: map,            // tile grid: 0 grass, 1 dirt, 2 center, 3 house, 4 mud, 5 fifth road
+    painted: 'wyrdow',   // pictures: 13-painted-world, 16-wyrdow-painted
+    paintedFrom: 'act1',
+    // What the traveller walks round: idol, braziers, well, shed, small things
+    solids: [[10.95, 10.95, 12.05, 12.05], [12.35, 10.25, 12.75, 10.65], [10.25, 12.35, 10.65, 12.75], [13.0, 16.0, 13.9, 16.9],
+      [5.15, 12.4, 7.0, 13.1], [6.66, 13.42, 7.24, 13.84], [7.88, 7.15, 8.56, 7.56], [18.15, 9.88, 18.46, 10.82], [13.7, 7.1, 14.8, 7.9],
+      [8.15, 19.35, 9.05, 20.25], [20.05, 7.95, 20.95, 8.85], [8.05, 2.75, 8.95, 3.65], [1.2, 16.95, 1.8, 18.2], [18.6, 17.4, 19.35, 17.75],
+      [1.8, 11.8, 2.2, 12.2], [11.8, 1.8, 12.2, 2.2], [20.8, 11.8, 21.2, 12.2], [11.8, 20.8, 12.2, 21.2], [6.68, 18.6, 8.7, 18.8],
+      [2.6, 7.02, 4.7, 7.18], [6.7, 21.2, 8.7, 22.2], [4.0, 22.2, 5.9, 23.1], [14.1, 21.0, 15.9, 22.1], [17.0, 22.4, 18.9, 23.1], [2.52, 5.05, 2.68, 7.05], [18.6, 14.34, 20.55, 14.5], [20.47, 12.95, 20.63, 13.95], [8.5, 6.34, 9.5, 6.5]],
     houses: houses,
     shrines: shrines,
     markers: MARKERS,
@@ -323,7 +331,7 @@ const TOWNS = {
     travels: [
       { x: 22, y: 11.5, radius: 1.4, to: 'miedzno',
         prompt: '[E] Take the east road to Miedźno',
-        spawn: { x: 1.5, y: 11.5 },
+        spawn: { x: 3.2, y: 11.9 },   // in front of the raised barrier
         line: 'The road east has been waiting. Roads do that.',
         requires: () => gameState.act1Complete },
     ],
@@ -352,7 +360,7 @@ const TOWNS = {
     })(),
     entry: { x: 4.5, y: 7.6 },              // spawn just inside the door
     exit: { x: 4.5, y: 8.6, radius: 0.7,    // step back through the door
-            to: 'wyrdow', spawn: { x: 16.5, y: 12.0 } },
+            to: 'wyrdow', spawn: { x: 17.2, y: 12.0 } },
     // Examine points — LBA's poke-everything density, spoken in the
     // traveller's voice. The covered frame earns a journal entry.
     examine: [
@@ -387,6 +395,11 @@ const TOWNS = {
         ] },
     ],
     babaHomeAtNight: true,   // she sleeps here — village sprite hides after dusk
+    painted: 'baba', paintedFrom: 'act1',
+    figureTint: [255, 212, 156],
+    solids: [[1, 1, 3.1, 2.05], [3.95, 1, 7.0, 1.62], [1, 1, 1.35, 9], [4.15, 3.98, 5.85, 5.02], [7.12, 5.9, 8.36, 7.98],
+      [8.1, 2.98, 9, 4.3], [1.95, 6.35, 3.3, 6.85]],
+    glows: [{ x: 2.1, y: 1.9, z: 0.42, size: 130, a: 0.75 }, { x: 4.7, y: 4.48, z: 0.80, size: 62 }],
   },
 
   // ── INTERIOR: The Ladder — Cyla's inn ──────────────────────────────
@@ -405,79 +418,21 @@ const TOWNS = {
       g[9][4] = 0; g[9][5] = 0; // doorway south
       return g;
     })(),
-    entry: { x: 4.5, y: 7.6 },
-    exit: { x: 4.5, y: 8.6, radius: 0.7, to: 'miedzno', spawn: { x: 10.6, y: 16.8 } },
-    furnish(scene) {
-      const off = scene.worldOffset;
-      const at = (cx, cy) => { const i = cartToIso(cx, cy); return { x: i.x + off.x, y: i.y + off.y }; };
-      const g = scene.add.graphics();
-      // Hearth, north wall — the kettle forever on the edge of boiling
-      const st = at(2, 1.1);
-      g.fillStyle(0x4a3a34, 1); g.fillRect(st.x - 14, st.y - 48, 28, 36);
-      g.fillStyle(0x1a1a20, 1); g.fillRect(st.x - 8, st.y - 32, 16, 12);
-      g.fillStyle(0xff7b2a, 0.9); g.fillRect(st.x - 6, st.y - 28, 12, 6);
-      g.fillStyle(0x8a8a92, 1); g.fillRect(st.x - 4, st.y - 38, 8, 7); // the kettle
-      g.fillStyle(0xffc878, 0.22); g.fillCircle(st.x, st.y - 26, 20);
-      scene._interiorEmber = { x: st.x, y: st.y - 26 };
-      // The stairs, east wall — third tread drawn a shade prouder
-      for (let s = 0; s < 5; s++) {
-        const sp = at(8.6, 2.2 + s * 0.5);
-        g.fillStyle(s === 2 ? 0x7a5a34 : 0x5a3e24, 1);
-        g.fillRect(sp.x - 14, sp.y - 40 + s * 7, 26, 6);
-      }
-      // The unrented room — a door at the stairs' head, always shut
-      const rd = at(8.7, 1.2);
-      g.fillStyle(0x3a2a1c, 1); g.fillRect(rd.x - 10, rd.y - 66, 20, 30);
-      g.fillStyle(0x2a1c12, 1); g.fillRect(rd.x - 10, rd.y - 66, 20, 3);
-      g.fillStyle(0x8a8a92, 0.9); g.fillRect(rd.x + 4, rd.y - 52, 3, 3); // the lock
-      // The bell by the door, south
-      const bl = at(6.2, 8.2);
-      g.fillStyle(0x8a6a3a, 1); g.fillRect(bl.x - 1, bl.y - 40, 3, 14);
-      g.fillStyle(0xb08d57, 1); g.fillTriangle(bl.x + 0.5, bl.y - 26, bl.x - 6, bl.y - 14, bl.x + 7, bl.y - 14);
-      g.fillStyle(0x8a6a3a, 1); g.fillRect(bl.x - 1, bl.y - 14, 3, 3);
-      scene.groundLayer.add(g);
-      // Long table + benches (depth-sorted)
-      const tb = at(4.6, 4.2);
-      const table = scene.add.graphics();
-      table.fillStyle(0x000000, 0.3); table.fillEllipse(tb.x, tb.y + 4, 62, 12);
-      table.fillStyle(0x5a3e24, 1); table.fillRect(tb.x - 32, tb.y - 14, 64, 7);
-      table.fillStyle(0x6e4c2c, 1); table.fillRect(tb.x - 32, tb.y - 14, 64, 2);
-      table.fillStyle(0x3a2818, 1);
-      table.fillRect(tb.x - 28, tb.y - 7, 3, 11); table.fillRect(tb.x + 25, tb.y - 7, 3, 11);
-      // two mugs and a candle — someone was just here
-      table.fillStyle(0x7a5a3a, 1); table.fillRect(tb.x - 12, tb.y - 19, 5, 5);
-      table.fillStyle(0x7a5a3a, 1); table.fillRect(tb.x + 9, tb.y - 18, 5, 5);
-      table.fillStyle(0xe8dfc0, 1); table.fillRect(tb.x - 1, tb.y - 21, 3, 7);
-      table.fillStyle(0xffb347, 1); table.fillTriangle(tb.x + 0.5, tb.y - 25, tb.x - 1.5, tb.y - 21, tb.x + 2.5, tb.y - 21);
-      table._sortY = tb.y;
-      scene.objectLayer.add(table);
-      // Guest cot, west side — plain, clean, waiting
-      const bd = at(1.9, 6.4);
-      const bed = scene.add.graphics();
-      bed.fillStyle(0x000000, 0.3); bed.fillEllipse(bd.x, bd.y + 3, 40, 9);
-      bed.fillStyle(0x4a3420, 1); bed.fillRect(bd.x - 20, bd.y - 9, 40, 11);
-      bed.fillStyle(0x6a7a6a, 1); bed.fillRect(bd.x - 18, bd.y - 13, 36, 8);
-      bed.fillStyle(0xe8dfc0, 1); bed.fillRect(bd.x - 18, bd.y - 15, 11, 5);
-      bed._sortY = bd.y;
-      scene.objectLayer.add(bed);
-    },
+    entry: { x: 5, y: 7.7 },
+    exit: { x: 5, y: 8.7, radius: 0.75, to: 'miedzno', spawn: { x: 9.6, y: 11.25 } },
+    // Painted in 13-painted-world. solids: what you cannot walk through.
+    painted: 'ladder',
+    figureTint: [255, 208, 150],
+    solids: [[1, 1, 6.2, 1.55], [1, 1, 1.35, 9], [1.2, 1, 2.9, 2.0], [2.75, 2.55, 5.95, 3.35], [6.4, 1, 7.7, 1.9],
+      [3.7, 4.45, 6.7, 6.1], [1, 5.35, 2.2, 7.25], [6.45, 8.1, 6.8, 8.4]],
+    heightAt: (x, y) => (x >= 7.95 ? 1.92 * Math.max(0, Math.min(1, (4.72 - y) / 2.9)) : 0),
+    glows: [{ x: 2.05, y: 1.5, z: 0.35, size: 130, a: 0.75 }, { x: 2.65, y: 1.32, z: 1.5, size: 44 },
+      { x: 5.55, y: 2.92, z: 1.05, size: 56 }, { x: 5.15, y: 5.3, z: 0.79, size: 66 }, { x: 6.15, y: 5.22, z: 0.72, size: 52 }],
     // Cyla keeps the bar at night (daytime she is out front, in the town def)
     npcs: [
       {
-        id: 'cyla_inn', name: 'Cyla', x: 3.2, y: 2.2,
-        when: () => gameState.gameHour >= 20 || gameState.gameHour < 6,
-        draw(scene, g, f) {
-          g.clear(); const up = f === 1 ? 1 : 0;
-          const px = (x, y, w, h, c, a) => { g.fillStyle(c, a === undefined ? 1 : a); g.fillRect(x, y, w, h); };
-          g.fillStyle(0x000000, 0.3); g.fillEllipse(0, 3, 16, 5);
-          px(-6, -19 - up, 12, 21 + up, 0x5a3a28);
-          px(-5, -12 - up, 10, 9, 0xd0c09a);
-          px(-4, -26 - up, 8, 7, 0xc49a7a);
-          px(-5, -29 - up, 10, 4, 0x6a2430);
-          px(-3, -24 - up, 2, 2, 0x241c14); px(1, -24 - up, 2, 2, 0x241c14);
-          px(-7, -14 - up, 3, 5, 0xc49a7a); // polishing hand out
-          px(-9, -12 - up, 4, 4, 0x7a5a3a); // the mug she is polishing
-        },
+        id: 'cyla_inn', name: 'Cyla', x: 4.3, y: 2.25, figure: 'cyla', act: true, faces: 1, interactRadius: 2.0,
+        when: () => (gameState.gameHour >= 20 || gameState.gameHour < 6) && !miedznoGathered(),
         dialogue() {
           const ms = gameState.miedznoState;
           if (!ms.cylaInnTalk) {
@@ -495,7 +450,7 @@ const TOWNS = {
       },
     ],
     examine: [
-      { x: 8.7, y: 1.6, radius: 1.3, prompt: '[E] The shut door',
+      { x: 8.5, y: 1.6, radius: 0.85, prompt: '[E] The shut door',
         name: 'The Unrented Room', journal: 'ladder_room',
         lines: [
           ">The door at the head of the stairs. The lock is polished from being checked, not from being opened.",
@@ -508,19 +463,19 @@ const TOWNS = {
           scene.openDialogue('The Unrented Room', this.lines,
             () => { try { addJournalEntry('ladder_room'); } catch (e) {} }, 'simple');
         } },
-      { x: 8.6, y: 3.2, radius: 1.1, prompt: '[E] The third stair',
+      { x: 8.45, y: 3.85, radius: 0.7, prompt: '[E] The third stair',
         name: 'The Third Stair',
         lines: [
           ">You press the tread with your boot. It creaks — a clear, deliberate, well-maintained creak.",
           ">Cyla oils every hinge in this house and has never once oiled this stair. A door announces guests. A stair announces intentions.",
         ] },
-      { x: 6.2, y: 7.8, radius: 1.1, prompt: '[E] The supper bell',
+      { x: 6.4, y: 8.0, radius: 0.95, prompt: '[E] The supper bell',
         name: 'The Supper Bell',
         lines: [
           ">Copper, of course. Somebody has scratched a word into the inside of the rim where the Requisition men would have to turn it over to find it.",
           ">The word is: OURS.",
         ] },
-      { x: 1.9, y: 6.4, radius: 1.1, prompt: '[E] Rest on the guest cot',
+      { x: 2.3, y: 6.4, radius: 1.0, prompt: '[E] Rest on the guest cot',
         name: 'The Guest Cot',
         lines: [],
         action(scene) {
@@ -548,69 +503,20 @@ const TOWNS = {
       g[7][3] = 0; g[7][4] = 0; // doorway south
       return g;
     })(),
-    entry: { x: 3.5, y: 5.6 },
-    exit: { x: 3.5, y: 6.6, radius: 0.7, to: 'miedzno', spawn: { x: 5.4, y: 16.8 } },
-    furnish(scene) {
-      const off = scene.worldOffset;
-      const at = (cx, cy) => { const i = cartToIso(cx, cy); return { x: i.x + off.x, y: i.y + off.y }; };
-      const g = scene.add.graphics();
-      // Three shelf tiers along the north wall, dense with lamps.
-      // Every lamp is somebody. The flames are drawn breathing in update
-      // via _interiorEmber only for the big glow; small flames are static.
-      let lampIdx = 0;
-      for (let tier = 0; tier < 3; tier++) {
-        const sh = at(1.2 + tier * 0.02, 1.05);
-        const y0 = sh.y - 58 + tier * 16;
-        g.fillStyle(0x4a3420, 1); g.fillRect(sh.x - 8, y0 + 10, 150, 3);
-        for (let i = 0; i < 11; i++) {
-          const lx = sh.x - 2 + i * 13;
-          g.fillStyle(0x3a2818, 1); g.fillRect(lx, y0, 7, 10);
-          g.fillStyle(0xf0e8d0, 0.35); g.fillRect(lx + 1, y0 + 1, 5, 8);
-          // One lamp at the back burns a colour the others don't
-          const odd = tier === 0 && i === 8;
-          g.fillStyle(odd ? 0x5ec0a4 : 0xffb347, odd ? 0.95 : 0.85);
-          g.fillRect(lx + 2, y0 + 3, 3, 4);
-          if (odd) { g.fillStyle(0x5ec0a4, 0.18); g.fillCircle(lx + 3, y0 + 5, 12); }
-          lampIdx++;
-        }
-      }
-      // Attendance ledger on a lectern, east
-      const lc = at(6.2, 2.4);
-      g.fillStyle(0x4a3420, 1); g.fillRect(lc.x - 2, lc.y - 26, 4, 20);
-      g.fillStyle(0x5a3e24, 1); g.fillRect(lc.x - 10, lc.y - 34, 20, 9);
-      g.fillStyle(0xd8c8a0, 1); g.fillRect(lc.x - 8, lc.y - 33, 16, 7);
-      g.fillStyle(0x2a2a2e, 0.8); g.fillRect(lc.x - 6, lc.y - 31, 12, 1);
-      g.fillStyle(0x2a2a2e, 0.6); g.fillRect(lc.x - 6, lc.y - 29, 9, 1);
-      scene.groundLayer.add(g);
-      // Oil and wick table (depth-sorted)
-      const tb = at(4.6, 4.4);
-      const table = scene.add.graphics();
-      table.fillStyle(0x000000, 0.3); table.fillEllipse(tb.x, tb.y + 3, 40, 9);
-      table.fillStyle(0x5a3e24, 1); table.fillRect(tb.x - 20, tb.y - 12, 40, 6);
-      table.fillStyle(0x7a9a8a, 0.8); table.fillRect(tb.x - 14, tb.y - 20, 6, 9); // oil jar
-      table.fillStyle(0xd8d8c8, 0.7); table.fillRect(tb.x + 4, tb.y - 17, 10, 4); // wicks
-      table._sortY = tb.y;
-      scene.objectLayer.add(table);
-      // The whole room breathes lamplight
-      const centre = at(3.5, 3);
-      scene._interiorEmber = { x: centre.x, y: centre.y - 30 };
-    },
+    entry: { x: 4, y: 5.8 },
+    exit: { x: 4, y: 6.7, radius: 0.75, to: 'miedzno', spawn: { x: 5.42, y: 11.25 } },
+    painted: 'lamphouse',
+    figureTint: [255, 214, 158],
+    solids: [[1, 1, 7, 1.5], [1, 1, 1.5, 7], [3.9, 3.8, 5.5, 4.8], [6.0, 1.9, 6.7, 2.4], [1, 6.2, 2.35, 7], [1.4, 5.0, 2.2, 5.5]],
+    // Every lamp is somebody. One burns a colour the others don't.
+    glows: [{ x: 4.25, y: 4.25, z: 0.78, size: 74 }, { x: 6.62, y: 1.99, z: 1.2, size: 46 },
+      { x: 5.35, y: 1.15, z: 2.2, size: 62, tint: 0x5ef0c4, a: 0.9 },
+      ...[0, 1, 2].flatMap((t) => [1.6, 2.8, 4.1, 6.2].map((x) => ({ x, y: 1.2, z: 0.98 + 0.6 * t, size: 76, a: 0.34 }))),
+      ...[0, 1, 2].flatMap((t) => [2.1, 3.7, 5.3].map((y) => ({ x: 1.2, y, z: 0.98 + 0.6 * t, size: 76, a: 0.34 })))],
     npcs: [
       {
-        id: 'golda_lamps', name: 'Golda', x: 2.4, y: 2.6, // at the wick table — clear of the shelves
-        when: () => gameState.gameHour >= 20 || gameState.gameHour < 6,
-        draw(scene, g, f) {
-          g.clear(); const up = f === 1 ? 1 : 0;
-          const px = (x, y, w, h, c, a) => { g.fillStyle(c, a === undefined ? 1 : a); g.fillRect(x, y, w, h); };
-          g.fillStyle(0x000000, 0.3); g.fillEllipse(0, 3, 15, 5);
-          px(-6, -18 - up, 12, 20 + up, 0x4a3a2e);
-          px(-8, -13, 5, 4, 0x3a2818);          // the lamp, raised to a wick
-          px(-7, -12, 3, 2, 0xffd890, 0.9);
-          g.fillStyle(0xffd890, 0.16); g.fillCircle(-6, -11, 10);
-          px(-4, -25 - up, 8, 7, 0xb89478);
-          px(-5, -28 - up, 10, 4, 0x8a6a2a);
-          px(-3, -23 - up, 2, 2, 0x241c14); px(1, -23 - up, 2, 2, 0x241c14);
-        },
+        id: 'golda_lamps', name: 'Golda', x: 4.6, y: 3.4, figure: 'golda', act: true, faces: 1, interactRadius: 2.0, // at the wick table
+        when: () => (gameState.gameHour >= 20 || gameState.gameHour < 6) && !miedznoGathered(),
         dialogue() {
           const ms = gameState.miedznoState;
           if (ms.sawOddLamp && !ms.goldaOddLampTalk) {
@@ -638,7 +544,7 @@ const TOWNS = {
       },
     ],
     examine: [
-      { x: 5.8, y: 1.5, radius: 1.2, prompt: '[E] The odd lamp',
+      { x: 5.35, y: 1.75, radius: 0.95, prompt: '[E] The odd lamp',
         name: 'The Odd Lamp',
         lines: [
           ">Third shelf, ninth from the left. Its flame is verdigris — the exact colour of the hill's tear-streak.",
@@ -650,7 +556,7 @@ const TOWNS = {
           try { saveGame(); } catch (e) {}
           scene.openDialogue('The Odd Lamp', this.lines, null, 'simple');
         } },
-      { x: 6.2, y: 2.8, radius: 1.1, prompt: '[E] The attendance ledger',
+      { x: 6.35, y: 2.75, radius: 0.9, prompt: '[E] The attendance ledger',
         name: 'The Attendance Ledger',
         lines: [
           ">Names, in columns, in a fine hand. Not of the living — of the lamps.",
@@ -674,61 +580,17 @@ const TOWNS = {
       g[8][4] = 0; g[8][5] = 0; // doorway south
       return g;
     })(),
-    entry: { x: 4.5, y: 6.6 },
-    exit: { x: 4.5, y: 7.6, radius: 0.7, to: 'miedzno', spawn: { x: 3.5, y: 22.7 } },
-    furnish(scene) {
-      const off = scene.worldOffset;
-      const at = (cx, cy) => { const i = cartToIso(cx, cy); return { x: i.x + off.x, y: i.y + off.y }; };
-      const g = scene.add.graphics();
-      // File wall, north — zinc-grey drawers floor to ceiling
-      for (let col = 0; col < 6; col++) {
-        for (let row = 0; row < 4; row++) {
-          const d = at(1.4 + col * 1.0, 1.05);
-          const y0 = d.y - 56 + row * 12;
-          g.fillStyle(0x6a7280, 1); g.fillRect(d.x - 6, y0, 14, 10);
-          g.fillStyle(0x8a92a0, 1); g.fillRect(d.x - 6, y0, 14, 2);
-          g.fillStyle(0xe8e8e0, 0.9); g.fillRect(d.x - 1, y0 + 5, 4, 2);
-        }
-      }
-      // The poster, east wall
-      const po = at(7.4, 1.1);
-      g.fillStyle(0xe8e8e0, 1); g.fillRect(po.x - 11, po.y - 52, 22, 28);
-      g.fillStyle(0x5a3a70, 1); g.fillRect(po.x - 11, po.y - 52, 22, 5);
-      g.fillStyle(0x2a2a2e, 0.8);
-      g.fillRect(po.x - 8, po.y - 43, 16, 1); g.fillRect(po.x - 8, po.y - 40, 16, 1);
-      g.fillRect(po.x - 8, po.y - 37, 12, 1); g.fillRect(po.x - 8, po.y - 34, 14, 1);
-      g.fillRect(po.x - 8, po.y - 31, 9, 1);
-      scene.groundLayer.add(g);
-      // The counter — a bar of official distance (depth-sorted)
-      const ct = at(4.5, 3.6);
-      const counter = scene.add.graphics();
-      counter.fillStyle(0x000000, 0.3); counter.fillEllipse(ct.x, ct.y + 4, 70, 12);
-      counter.fillStyle(0x6a7280, 1); counter.fillRect(ct.x - 36, ct.y - 16, 72, 18);
-      counter.fillStyle(0x8a92a0, 1); counter.fillRect(ct.x - 36, ct.y - 16, 72, 3);
-      // form stacks + the little bell
-      counter.fillStyle(0xe8e8e0, 1); counter.fillRect(ct.x - 28, ct.y - 21, 12, 5);
-      counter.fillStyle(0xd8d8d0, 1); counter.fillRect(ct.x - 26, ct.y - 23, 12, 4);
-      counter.fillStyle(0xb08d57, 1); counter.fillEllipse(ct.x + 22, ct.y - 19, 8, 6);
-      counter.fillStyle(0x8a6a3a, 1); counter.fillRect(ct.x + 21, ct.y - 23, 2, 3);
-      counter._sortY = ct.y;
-      scene.objectLayer.add(counter);
-      // No ember here. The office is lit by nothing in particular.
-    },
+    entry: { x: 5, y: 6.8 },
+    exit: { x: 5, y: 7.7, radius: 0.75, to: 'miedzno', spawn: { x: 3.5, y: 23.1 } },
+    painted: 'office',
+    figureTint: [214, 226, 234],
+    solids: [[1, 1, 8, 1.55], [3.1, 3.2, 7.75, 4.05], [1, 4.4, 1.7, 7.0], [3.5, 5.1, 6.3, 5.35], [6.7, 1, 8, 1.95]],
+    // No fire here. The office is lit by nothing in particular.
+    glows: [{ x: 7.25, y: 3.55, z: 1.12, size: 60, tint: 0xa8e8d0, a: 0.5 }],
     npcs: [
       {
-        id: 'pin_office', name: 'Enumerator Pin', x: 4.2, y: 2.4,
+        id: 'pin_office', name: 'Enumerator Pin', x: 5.2, y: 2.5, figure: 'pin', act: true, faces: 1, interactRadius: 2.0,
         when: () => gameState.gameHour >= 6 && gameState.gameHour < 20,
-        draw(scene, g, f) {
-          g.clear(); const up = f === 1 ? 1 : 0;
-          const px = (x, y, w, h, c, a) => { g.fillStyle(c, a === undefined ? 1 : a); g.fillRect(x, y, w, h); };
-          g.fillStyle(0x000000, 0.3); g.fillEllipse(0, 3, 13, 5);
-          px(-5, -17 - up, 10, 19 + up, 0x7a828e);
-          px(-8, -11 - up, 4, 6, 0xe8e8e0);
-          px(3, -8, 2, 2, 0x1a1a2e);
-          px(-4, -24 - up, 8, 7, 0xd0b49a);
-          px(-4, -26 - up, 8, 2, 0x4a3a2a);
-          px(-3, -22 - up, 2, 2, 0x241c14); px(1, -22 - up, 2, 2, 0x241c14);
-        },
         dialogue() {
           const ms = gameState.miedznoState;
           if (!ms.pinOfficeTalk) {
@@ -748,20 +610,20 @@ const TOWNS = {
       },
     ],
     examine: [
-      { x: 7.2, y: 1.6, radius: 1.2, prompt: '[E] The poster',
+      { x: 1.4, y: 3.6, radius: 0.95, prompt: '[E] The poster',
         name: 'The Poster',
         lines: [
           ">SURRENDER SENTIMENT. IT IS SAFER MELTED.",
           ">Below, in smaller print: charms of copper, thread, glass, or seed accepted at the crucible daily. Receipts provided. Grief processed in order of arrival.",
           ">Somebody has drawn, very faintly, in pencil, in the corner: a little bell. Ringing.",
         ] },
-      { x: 6.6, y: 3.2, radius: 1.2, prompt: '[E] Ring the counter bell',
+      { x: 6.7, y: 4.4, radius: 0.85, prompt: '[E] Ring the counter bell',
         name: 'The Counter Bell',
         lines: [
           ">You ring the bell. It makes a flat, administrative clink — copper, but copper that has given up.",
           ">Nobody comes. Somewhere in the files, something answers it with one soft knock.",
         ] },
-      { x: 1.8, y: 1.6, radius: 1.4, prompt: '[E] The census drawers',
+      { x: 2.0, y: 1.9, radius: 1.1, prompt: '[E] The census drawers',
         name: 'The Census Drawers', requires: () => gameState.miedznoState.pinOfficeTalk,
         lines: [
           ">You slide one open while Pin is devoted to not noticing.",
@@ -780,129 +642,96 @@ const TOWNS = {
     const N = 24;
     const g = [];
     for (let y = 0; y < N; y++) { g[y] = []; for (let x = 0; x < N; x++) g[y][x] = 0; }
-    // West road in (rows 11-12) to the town crook
+    // Roads (they decide the sound of a footstep and the choice of a path)
     for (let x = 0; x < 17; x++) { g[11][x] = 1; g[12][x] = 1; }
-    // Town lane south from the road
     for (let y = 13; y < 20; y++) { g[y][13] = 1; g[y][14] = 1; }
-    // The hill mass — NE quadrant, blocked
-    for (let y = 0; y <= 8; y++) for (let x = 13; x < N; x++) g[y][x] = 3;
-    // Switchback terrace path carved into the hill (walkable dirt)
-    for (let x = 14; x <= 21; x++) g[8][x] = 1;
-    for (let y = 6; y <= 8; y++) g[y][21] = 1;
-    for (let x = 15; x <= 21; x++) g[6][x] = 1;
-    for (let y = 4; y <= 6; y++) g[y][15] = 1;
-    for (let x = 15; x <= 20; x++) g[4][x] = 1;
-    // Mud around the crucible yard
-    g[19][5] = 4; g[18][6] = 4; g[20][7] = 4;
-    // House footprints (collision)
-    const H = [
-      { x: 5,  y: 14, w: 2, h: 2, lean: 0.05,  name: 'Lamp House',  chimney: true },
-      { x: 9,  y: 14, w: 3, h: 2, lean: -0.07, name: 'The Ladder',  chimney: true },
-      { x: 6,  y: 17, w: 2, h: 2, lean: 0.08,  name: 'Study House', chimney: false },
-      { x: 10, y: 17, w: 2, h: 2, lean: -0.04, name: 'Bread Kiln',  chimney: true },
-      { x: 3,  y: 20, w: 3, h: 2, lean: 0,     name: 'Requisition Office', chimney: false },
-    ];
-    H.forEach(h => {
-      for (let dy = 0; dy < h.h; dy++)
-        for (let dx = 0; dx < h.w; dx++)
-          if (g[h.y + dy]) g[h.y + dy][h.x + dx] = 3;
-    });
+    // Everything solid in the painted town, one mark per tile. The pines are
+    // the forest's edge; the Sleeper lies in the north-east.
+    ['#############...........', '#############...........', '#############...........',
+      '...#...#...#............', '.#..#####...............', '....#####.#.............',
+      '..#.#####...#...........', '....########............', '.....########...........',
+      '.....########...........', '..##................#...', '........................',
+      '#......................#', '............#...........', '.##...............##....',
+      '.##.##...##.......##...#', '.........##.............', '..................##....',
+      '.##...............##...#', '.##.....................', '...###..........##....#.',
+      '...###..........##......', '#....###..##............', '..........##..#...#...##',
+    ].forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') g[y][x] = 3; }));
+    // The Sleeper: blocked, except where the town cut a way up him
+    for (let y = 0; y <= 9; y++) for (let x = 13; x < N; x++) g[y][x] = 3;
+    g[8][13] = 1; g[9][13] = 1;                       // the ramp onto his lower arm
+    for (let x = 14; x <= 22; x++) g[8][x] = 1;       // along it
+    g[7][21] = 1;                                     // steps between the arms
+    for (let x = 15; x <= 22; x++) g[6][x] = 1;       // along the upper arm
+    g[5][15] = 1;                                     // the wooden stair
+    for (let x = 15; x <= 19; x++) g[4][x] = 1;       // the gallery under his eye
+    // How high the ground is there (one unit is a person's height)
+    const heightAt = (x, y) => {
+      if (y > 10.15 || x < 13 || x >= 23) return 0;
+      if (x < 14.05) return y >= 8 ? Math.max(0, Math.min(1, (10.15 - y) / 1.75)) : 0;
+      if (y >= 9.2) return 0;
+      if (x >= 21 && x < 22 && y >= 7 && y < 8.75) return 2 - (y - 7) / 1.75;
+      if (y >= 7.3) return 1;
+      if (x >= 15 && x < 16 && y >= 5 && y < 6.55) return 2 + 1.17 * (6.55 - y) / 1.55;
+      if (y >= 5) return 2;
+      return x < 20 ? 3.17 : 0;
+    };
 
     return {
       id: 'miedzno',
+      entry: { x: 3.2, y: 11.9 },   // in front of the raised barrier
       name: 'Miedźno',
       subtitle: 'The Copper Hill',
       size: N,
       map: g,
-      houses: H,
+      heightAt,
+      painted: 'miedzno',
+      houses: [],
       shrines: [],
       markers: [],
       journalHeader: 'M I E D Ź N O',
       pageNumeral: 'II.',
-      // Verdigris grade — oxidized copper over everything; no warm centre
-      groundGrade: { r: 0.62, g: 0.86, b: 0.8, warmCenter: false },
       interiors: {}, patrols: [], checkpoints: [], charms: [], zLevels: null,
       doors: [
-        { x: 10.6, y: 16.15, radius: 0.55, to: 'ladder_interior',
+        { x: 9.6, y: 10.35, radius: 0.6, to: 'ladder_interior',
           prompt: '[E] Enter The Ladder' },
-        { x: 5.4, y: 16.15, radius: 0.55, to: 'lamphouse_interior',
+        { x: 5.42, y: 10.35, radius: 0.6, to: 'lamphouse_interior',
           prompt: '[E] Enter the lamp house',
           // The lamps are particular about strangers — Golda vouches first
           requires: () => gameState.miedznoState.met.golda },
-        { x: 3.5, y: 22.05, radius: 0.55, to: 'records_interior',
+        { x: 3.5, y: 22.4, radius: 0.6, to: 'records_interior',
           prompt: '[E] Enter the Requisition Office' },
       ],
       // First voice of the Copper Hill — examine beats + the climb
       examines: [
         // The climb — only once all three strokes are taught
-        { x: 18, y: 4.4, radius: 1.6, prompt: '[E] Touch the eyelid',
+        { x: 18.4, y: 4.6, radius: 1.5, prompt: '[E] Touch the eyelid',
           name: 'The Sleeper',
           requires: () => {
             const st = miedznoStrokes();
             return st.flame && st.breath && st.bread && !gameState.miedznoState.eyeOpened;
           },
-          lines: [
-            ">The clay is warm. Under your palm, very far down, something turns its attention upward.",
-            ">You take out the copper stylus, and you write, the way three people taught you.",
-            ">The flame's stroke, small, above — Golda's yod. A lamp seen from far off.",
-            ">The breath's stroke, the long slow diagonal — Srulik's line, drawn at the pace of a sleeper's chest.",
-            ">The bread's stroke, small, below — Hana's yod. The crumb that is torn first and given first.",
-            ">Aleph. The letter closes. And the hill opens its eye.",
-            ">It is not like being seen. It is like being COUNTED — by something that has never once lost count of anyone.",
-            ">In the amber of the iris, seven names hang arranged like a recipe. You know, without being told, how they are to be taken: read reflected. Attended nightly. Answered the same, not fast.",
-            ">The seventh name is not written yet. The eye holds your gaze a moment on that empty line — not a threat. A vacancy. ADMINISTRATIVE.",
-            ">Then the lid comes down, slow, a sleeper turning over. And the tear-streak, for the first time in eleven years, is dry.",
-          ],
-          action(scene) {
-            scene.openDialogue('The Sleeper', this.lines, () => {
-              gameState.miedznoState.eyeOpened = true;
-              gameState.miedznoState.fragment2Collected = true;
-              gameState.inventory.push('cure_codex_fragment_2');
-              try { addJournalEntry('sleeper_eye'); addJournalEntry('fragment_two'); } catch (e) {}
-              try { saveGame(); } catch (e) {}
-              try { scene.showItemNotification('The second fragment of the Cure Codex — the names — is yours.'); } catch (e) {}
-              // The hill exhales: one slow verdigris bloom over the eye
-              try {
-                const iso = cartToIso(18, 4.4);
-                const wx = iso.x + scene.worldOffset.x, wy = iso.y + scene.worldOffset.y - 30;
-                const flare = scene.add.graphics().setDepth(997);
-                const proxy = { t: 0 };
-                scene.tweens.add({
-                  targets: proxy, t: 1, duration: 4200, ease: 'Sine.easeOut',
-                  onUpdate: () => {
-                    flare.clear();
-                    flare.fillStyle(0x5ec0a4, 0.4 * (1 - proxy.t));
-                    flare.fillCircle(wx, wy, 14 + proxy.t * 90);
-                    flare.fillStyle(0xffd890, 0.5 * (1 - proxy.t));
-                    flare.fillEllipse(wx, wy, 30 * (1 - proxy.t * 0.4), 12 * (1 - proxy.t * 0.4));
-                  },
-                  onComplete: () => flare.destroy(),
-                });
-                scene.playKnockThump && scene.playKnockThump(true);
-              } catch (e) {}
-            }, 'ornate');
-          } },
+          action(scene) { scene.playEyeOpening(); } },
         // After — the world remembers what happened here
-        { x: 18, y: 4.4, radius: 1.6, prompt: '[E] The eyelid',
+        { x: 18.4, y: 4.6, radius: 1.5, prompt: '[E] The eyelid',
           name: 'The Sleeper',
           requires: () => gameState.miedznoState.eyeOpened,
           lines: [
             ">Closed again — but differently. The way a door is shut when someone means to come back through it.",
             ">The clay under your palm is warm, and the warmth follows your hand.",
           ] },
-        { x: 18, y: 4.4, radius: 1.6, prompt: '[E] The tear-streak',
+        { x: 18.4, y: 4.6, radius: 1.5, prompt: '[E] The tear-streak',
           name: 'The Tear-Streak',
           requires: () => !gameState.miedznoState.eyeOpened,
           lines: [
             ">The verdigris streak runs from the closed eye, as if the hill has been crying very slowly for a very long time.",
             ">Up close, the eyelid is not rock. It is clay. And it is warm.",
           ] },
-        { x: 15.5, y: 9.6, radius: 1.4, prompt: '[E] The offering ledge',
+        { x: 17.05, y: 10.3, radius: 1.1, prompt: '[E] The offering ledge',
           name: 'The Offering Ledge',
           lines: [
             ">Bread crumbs on a stone ledge by the sealed gate. Someone still tears a crust for the Skarbnik, quota or no quota.",
           ] },
-        { x: 12.8, y: 17.8, radius: 1.2, prompt: '[E] The recipe shelf',
+        { x: 11.6, y: 15.8, radius: 1.0, prompt: '[E] The recipe shelf',
           name: 'The Recipe Shelf',
           requires: () => gameState.miedznoState.met.hana,
           lines: [
@@ -915,7 +744,7 @@ const TOWNS = {
             try { saveGame(); } catch (e) {}
             scene.openDialogue('The Recipe Shelf', this.lines, null, 'simple');
           } },
-        { x: 6, y: 19.2, radius: 1.5, prompt: '[E] The crucible',
+        { x: 7.1, y: 23.1, radius: 1.2, prompt: '[E] The crucible',
           name: 'The Crucible',
           lines: [
             ">The pot is half full of surrendered charms. Copper remembers hands. Melted copper remembers nothing.",
@@ -924,37 +753,18 @@ const TOWNS = {
       ],
       // Listening posts for the Hour of Knocking (21:00-22:00)
       knockPosts: [
-        { id: 'rail',  x: 15.8, y: 10.2, label: 'rail',
+        { id: 'rail',  x: 19.2, y: 10.5, label: 'rail',
           pattern: [0, 620, 1500] },
-        { id: 'stone', x: 17,   y: 8,    label: 'listening stone',
+        { id: 'stone', x: 17,   y: 8.3,  label: 'listening stone',
           pattern: [0, 450, 900, 1900] },
       ],
       // ── The residents (generic town-NPC system — see 11-game-townnpcs) ──
       npcs: (() => {
-        // Compact painter helper shared by the Miedźno cast
-        const P = (g) => (x, y, w, h, c, a) => { g.fillStyle(c, a === undefined ? 1 : a); g.fillRect(x, y, w, h); };
-        const shadow = (g, w) => { g.fillStyle(0x000000, 0.3); g.fillEllipse(0, 3, w, 5); };
         const met = (id) => gameState.miedznoState.met[id];
         const meet = (id) => { gameState.miedznoState.met[id] = true; try { saveGame(); } catch (e) {} };
         return [
           {
-            id: 'srulik', name: 'Srulik', x: 7.6, y: 19.4, hideAtNight: true,
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 16);
-              px(-6, -20 - up, 12, 22 + up, 0x241c2a);          // long dark coat
-              px(-6, -20 - up, 12, 2, 0x2e2436);
-              px(-6, -2, 12, 2, 0x18121e);
-              px(-11, -13 - up, 6, 8, 0x6a4828);                // the ledger
-              px(-11, -13 - up, 6, 1, 0x8a6a3a);
-              px(-10, -11 - up, 4, 1, 0xd8c8a0);
-              px(-4, -27 - up, 8, 7, 0xc0a084);                 // head
-              px(-4, -21 - up, 8, 1, 0xa88a6e);
-              px(-4, -29 - up, 8, 3, 0x181420);                 // cap
-              px(-3, -20 - up, 6, 3, 0xe0dcc8);                 // short beard
-              px(4, -8, 2, 2, 0x1a1a2e);                        // inked fingers
-              px(-3, -25 - up, 2, 1, 0x241c14); px(1, -25 - up, 2, 1, 0x241c14);
-            },
+            id: 'srulik', name: 'Srulik',
             dialogue() {
               const st = miedznoStrokes();
               if (met('srulik') && (gameState.miedznoState.knocksAnswered || []).length > 0 && !st.breath) {
@@ -990,21 +800,7 @@ const TOWNS = {
             },
           },
           {
-            id: 'golda', name: 'Golda', x: 6.6, y: 16.5, hideAtNight: true, // at night she is INSIDE, attending
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 15);
-              px(-6, -18 - up, 12, 20 + up, 0x4a3a2e);          // wool dress
-              px(-6, -18 - up, 12, 2, 0x5a4838);
-              px(-7, -9, 3, 2, 0xffd890, 0.9);                  // the lamp in hand
-              px(-8, -12, 5, 4, 0x3a2818);
-              g.fillStyle(0xffd890, 0.18); g.fillCircle(-6, -10, 9);
-              px(-4, -25 - up, 8, 7, 0xb89478);                 // head
-              px(-5, -28 - up, 10, 4, 0x8a6a2a);                // amber scarf
-              px(-4, -29 - up, 8, 1, 0xa8843a);
-              px(-3, -23 - up, 2, 2, 0x241c14); px(1, -23 - up, 2, 2, 0x241c14);
-              px(-1, -19 - up, 3, 1, 0x8a5a44);
-            },
+            id: 'golda', name: 'Golda',
             dialogue() {
               if (!met('golda')) {
                 return { lines: [
@@ -1019,21 +815,7 @@ const TOWNS = {
             },
           },
           {
-            id: 'cyla', name: 'Cyla', x: 9.6, y: 16.6, hideAtNight: true, // night: behind her own bar
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 16);
-              px(-6, -19 - up, 12, 21 + up, 0x5a3a28);          // innkeeper apron brown
-              px(-5, -12 - up, 10, 9, 0xd0c09a);                // apron front
-              px(-5, -12 - up, 10, 1, 0xb0a07e);
-              px(-4, -26 - up, 8, 7, 0xc49a7a);                 // head
-              px(-5, -29 - up, 10, 4, 0x6a2430);                // madder kerchief
-              px(3, -26 - up, 2, 3, 0x561c28);                  // kerchief tail
-              px(-3, -24 - up, 2, 2, 0x241c14); px(1, -24 - up, 2, 2, 0x241c14);
-              px(-1, -20 - up, 3, 1, 0x8a4a34);                 // set mouth
-              px(6, -10 - up, 2, 4, 0x8a8a92);                  // key ring at her belt
-              g.lineStyle(1, 0x8a8a92, 1); g.strokeCircle(7, -12 - up, 2);
-            },
+            id: 'cyla', name: 'Cyla',
             dialogue() {
               if (!met('cyla')) {
                 return { lines: [
@@ -1048,23 +830,7 @@ const TOWNS = {
             },
           },
           {
-            id: 'hana', name: 'Hana', x: 11.5, y: 19.3, hideAtNight: true,
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 16);
-              px(-6, -18 - up, 12, 20 + up, 0x7a4a2a);          // warm work dress
-              px(-6, -18 - up, 12, 2, 0x8a5a34);
-              px(-7, -12 - up, 3, 6, 0x7a4a2a);                 // strong forearms
-              px(7, -12 - up, 2, 6, 0x7a4a2a);
-              px(-7, -6 - up, 3, 2, 0xc49a7a); px(7, -6 - up, 2, 2, 0xc49a7a);
-              px(-6, -7 - up, 1, 1, 0x8a4a34); px(8, -8 - up, 1, 1, 0x8a4a34); // burn scars
-              px(-9, -10 - up, 3, 8, 0xd8c8a0);                 // the bread peel
-              px(-9, -18 - up, 2, 9, 0x8a6a3a);
-              px(-4, -25 - up, 8, 7, 0xc49a7a);                 // head
-              px(-5, -28 - up, 10, 4, 0xd0c09a);                // flour-dusted linen cap
-              px(-3, -23 - up, 2, 2, 0x241c14); px(1, -23 - up, 2, 2, 0x241c14);
-              px(-1, -19 - up, 4, 1, 0x9a5a3e);                 // warm mouth
-            },
+            id: 'hana', name: 'Hana',
             dialogue() {
               const st = miedznoStrokes();
               if (met('hana') && gameState.miedznoState.sawMirrorRecipes && !st.bread) {
@@ -1093,22 +859,8 @@ const TOWNS = {
             },
           },
           {
-            id: 'mendel', name: 'Mendel', x: 13.6, y: 10.4, hideAtNight: false, // knocking hour is HIS hour
+            id: 'mendel', name: 'Mendel',
             interactRadius: 1.9,
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const tap = f === 1 ? 1 : 0;
-              shadow(g, 12);
-              // Small boy crouched, one ear toward the rail
-              px(-5, -12, 10, 13, 0x3a4a5a);                    // patched coat
-              px(-5, -12, 10, 1, 0x4a5a6a);
-              px(-1, -6, 3, 3, 0x2e3e4e);                       // patch
-              px(-4, -18, 8, 7, 0xd0a884);                      // head, tilted low
-              px(-4, -20, 8, 3, 0x2a1a0e);                      // mop of hair
-              px(-3, -15, 2, 2, 0x241c14); px(1, -15, 2, 2, 0x241c14);
-              // The tapping hand — knuckle down on the rail
-              px(5, -3 - tap, 3, 2, 0xd0a884);
-              px(4, -1, 6, 1, 0x8a92a0);                        // the rail
-            },
             dialogue(scene) {
               if (!met('mendel')) {
                 return { lines: [
@@ -1126,21 +878,7 @@ const TOWNS = {
             },
           },
           {
-            id: 'vosk', name: 'Overseer Vosk', x: 4.5, y: 22.3, hideAtNight: true,
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 15);
-              px(-6, -20 - up, 12, 22 + up, 0x6a7280);          // zinc-grey uniform
-              px(-6, -20 - up, 12, 2, 0x8a92a0);
-              px(-6, -12 - up, 12, 2, 0x5a3a70);                // bruised-purple sash
-              px(6, -14 - up, 3, 8, 0xe8e8e0);                  // the tally, always in hand
-              px(6, -14 - up, 3, 1, 0x8a92a0);
-              px(-4, -27 - up, 8, 7, 0xc8b09c);                 // composed face
-              px(-5, -30 - up, 10, 4, 0x6a7280);                // peaked cap
-              px(-2, -29 - up, 5, 1, 0x5a3a70);
-              px(-3, -25 - up, 2, 1, 0x241c14); px(1, -25 - up, 2, 1, 0x241c14); // level eyes
-              px(-1, -21 - up, 3, 1, 0x9a8474);                 // thin mouth
-            },
+            id: 'vosk', name: 'Overseer Vosk',
             dialogue() {
               if (!met('vosk')) {
                 return { lines: [
@@ -1155,20 +893,7 @@ const TOWNS = {
             },
           },
           {
-            id: 'pin', name: 'Enumerator Pin', x: 3.6, y: 12.6, hideAtNight: true,
-            draw(scene, g, f) {
-              g.clear(); const px = P(g); const up = f === 1 ? 1 : 0;
-              shadow(g, 13);
-              px(-5, -17 - up, 10, 19 + up, 0x7a828e);          // junior grey, ill-fitting
-              px(-5, -17 - up, 10, 1, 0x8a92a0);
-              px(-8, -11 - up, 4, 6, 0xe8e8e0);                 // clipboard hugged close
-              px(-8, -11 - up, 4, 1, 0x6a7280);
-              px(3, -8, 2, 2, 0x1a1a2e);                        // ink to the second knuckle
-              px(-4, -24 - up, 8, 7, 0xd0b49a);                 // young face
-              px(-4, -26 - up, 8, 2, 0x4a3a2a);                 // untidy hair
-              px(-3, -22 - up, 2, 2, 0x241c14); px(1, -22 - up, 2, 2, 0x241c14);
-              px(-1, -18 - up, 2, 1, 0x9a6a54);                 // uncertain mouth
-            },
+            id: 'pin', name: 'Enumerator Pin',
             dialogue() {
               if (!met('pin')) {
                 return { lines: [
@@ -1184,180 +909,15 @@ const TOWNS = {
         ];
       })(),
       travels: [
-        { x: 1.5, y: 11.5, radius: 1.4, to: 'wyrdow',
+        { x: 0.9, y: 11.8, radius: 1.2, to: 'wyrdow',
           prompt: '[E] Take the west road home to Wyrdów',
-          spawn: { x: 21.5, y: 11.5 },
+          // a few steps in, so that nobody arrives standing on the way back
+          spawn: { x: 20.1, y: 11.5 },
           line: 'The road west smells of woodsmoke and thread.' },
       ],
-      dress(scene) {
-        const off = scene.worldOffset;
-        const at = (cx, cy) => { const i = cartToIso(cx, cy); return { x: i.x + off.x, y: i.y + off.y }; };
-
-        // ── THE SLEEPER — the hill IS a body. Tile-aligned terrace
-        //    bands climb the mass; the clay face in profile crowns it,
-        //    gazing SW across the town in the crook of its arm ──
-        const s = scene.add.graphics();
-        // Terrace bands: three iso strips over the hill rows, each a
-        // parallelogram following the tile grid (not smooth mounds)
-        const band = (rowY, x0, x1, topCol, faceCol, h) => {
-          const a = at(x0, rowY), b = at(x1, rowY);
-          // Face (vertical drop)
-          s.fillStyle(faceCol, 1);
-          s.beginPath();
-          s.moveTo(a.x, a.y); s.lineTo(b.x, b.y);
-          s.lineTo(b.x, b.y - h); s.lineTo(a.x, a.y - h);
-          s.closePath(); s.fillPath();
-          // Top lip highlight
-          s.fillStyle(topCol, 1);
-          s.beginPath();
-          s.moveTo(a.x, a.y - h); s.lineTo(b.x, b.y - h);
-          s.lineTo(b.x + TILE_W / 2, b.y - h - TILE_H / 2);
-          s.lineTo(a.x + TILE_W / 2, a.y - h - TILE_H / 2);
-          s.closePath(); s.fillPath();
-        };
-        band(9, 13, 23.5, 0x5a6a5e, 0x46554c, 26);   // lowest terrace
-        band(7, 14.5, 23.5, 0x64746a, 0x4e5f56, 24); // middle
-        band(5, 15.5, 23.5, 0x6e7f74, 0x56675e, 22); // upper
-        // Copper seams glinting in the terrace faces
-        s.fillStyle(0xb8742c, 0.7);
-        const seams = [[15, 8.7], [18, 8.8], [21, 8.6], [17, 6.8], [20, 6.7], [18, 4.8]];
-        seams.forEach(([sx, sy]) => {
-          const p = at(sx, sy);
-          s.fillRect(p.x - 1, p.y - 14, 2, 8);
-        });
-
-        // The face — one continuous clay PROFILE silhouette resting on
-        // the upper terrace, gazing SW. A single polygon reads as a face
-        // where bolted-on shapes never did.
-        const hd = at(19.5, 2.2);
-        const P = [
-          [-14, -78],  // crown
-          [-44, -66],  // forehead
-          [-48, -50],  // brow ridge
-          [-44, -46],  // bridge dip
-          [-70, -32],  // nose tip
-          [-50, -26],  // under-nose
-          [-56, -18],  // upper lip
-          [-50, -12],  // mouth corner
-          [-58, -6],   // lower lip
-          [-40, 6],    // chin
-          [-10, 14],   // jaw
-          [36, 12],    // jaw back
-          [58, -14],   // ear line
-          [54, -52],   // skull back
-          [24, -74],   // crown back
-        ];
-        s.fillStyle(0x6e7f74, 1);
-        s.beginPath();
-        s.moveTo(hd.x + P[0][0], hd.y + P[0][1]);
-        for (let i = 1; i < P.length; i++) s.lineTo(hd.x + P[i][0], hd.y + P[i][1]);
-        s.closePath(); s.fillPath();
-        // Cheek/jaw shading (kept INSIDE the silhouette)
-        s.fillStyle(0x5c6c62, 0.7);
-        s.fillEllipse(hd.x + 22, hd.y - 22, 56, 58);
-        s.fillStyle(0x76877c, 0.6);
-        s.fillEllipse(hd.x - 26, hd.y - 44, 34, 30); // brow light
-        // The closed eye — a long lid at rest for eleven years
-        s.fillStyle(0x2e3832, 1); s.fillRect(hd.x - 40, hd.y - 40, 26, 4);
-        s.fillStyle(0x232b26, 0.9); s.fillRect(hd.x - 38, hd.y - 36, 22, 2);
-        // Verdigris tear-streak from the eye's outer corner down the cheek
-        s.fillStyle(0x4aa08a, 0.85);
-        s.fillRect(hd.x - 20, hd.y - 36, 5, 28);
-        s.fillRect(hd.x - 18, hd.y - 8, 4, 14);
-        s.fillStyle(0x5ec0a4, 0.55); s.fillRect(hd.x - 19, hd.y - 34, 2, 24);
-        // The scraped forehead — a paler gouge where the truth was
-        s.fillStyle(0x8a9a8e, 1); s.fillRect(hd.x - 40, hd.y - 66, 32, 9);
-        s.fillStyle(0x9aab9e, 0.6); s.fillRect(hd.x - 37, hd.y - 63, 25, 3);
-        s.fillStyle(0x3a463e, 0.5); s.fillRect(hd.x - 40, hd.y - 57, 32, 2);
-        scene.groundLayer.add(s);
-
-        // ── Timber headframe on the second terrace ──
-        const hf = at(21, 5.2);
-        const f = scene.add.graphics();
-        f.fillStyle(0x000000, 0.3); f.fillEllipse(hf.x, hf.y + 2, 30, 7);
-        f.fillStyle(0x3a2c1c, 1);
-        f.fillRect(hf.x - 12, hf.y - 44, 4, 46); f.fillRect(hf.x + 8, hf.y - 44, 4, 46);
-        f.fillRect(hf.x - 14, hf.y - 48, 28, 5);
-        f.lineStyle(2, 0x2c2014, 1);
-        f.beginPath(); f.moveTo(hf.x - 10, hf.y - 40); f.lineTo(hf.x + 10, hf.y - 4); f.strokePath();
-        f.beginPath(); f.moveTo(hf.x + 10, hf.y - 40); f.lineTo(hf.x - 10, hf.y - 4); f.strokePath();
-        // The great wheel
-        f.lineStyle(3, 0x4a3a24, 1); f.strokeCircle(hf.x, hf.y - 52, 9);
-        f.lineStyle(1, 0x4a3a24, 1);
-        f.beginPath(); f.moveTo(hf.x - 9, hf.y - 52); f.lineTo(hf.x + 9, hf.y - 52); f.strokePath();
-        f.beginPath(); f.moveTo(hf.x, hf.y - 61); f.lineTo(hf.x, hf.y - 43); f.strokePath();
-        f._sortY = hf.y;
-        scene.objectLayer.add(f);
-
-        // ── Sealed mine gate at the hill base + the Skarbnik's ledge ──
-        const mg = at(14.5, 9.4);
-        const m = scene.add.graphics();
-        m.fillStyle(0x000000, 0.3); m.fillEllipse(mg.x, mg.y + 3, 40, 8);
-        m.fillStyle(0x3a2c1c, 1); m.fillRect(mg.x - 20, mg.y - 30, 5, 32);
-        m.fillRect(mg.x + 15, mg.y - 30, 5, 32);
-        m.fillRect(mg.x - 22, mg.y - 34, 44, 6);
-        m.fillStyle(0x1a1410, 1); m.fillRect(mg.x - 15, mg.y - 28, 30, 30); // dark mouth
-        m.fillStyle(0x4a3a24, 1); // boards
-        m.fillRect(mg.x - 16, mg.y - 22, 32, 4); m.fillRect(mg.x - 16, mg.y - 12, 32, 4);
-        // Skarbnik shrine ledge with crumbs
-        m.fillStyle(0x544430, 1); m.fillRect(mg.x + 22, mg.y - 12, 14, 3);
-        m.fillStyle(0xc8a468, 1); m.fillRect(mg.x + 25, mg.y - 15, 4, 3);
-        m.fillStyle(0xe8dfc0, 0.6); m.fillRect(mg.x + 30, mg.y - 14, 2, 2);
-        m._sortY = mg.y;
-        scene.objectLayer.add(m);
-
-        // ── West entry checkpoint — zinc, straight lines, polite ──
-        const cp = at(3, 11.5);
-        const c = scene.add.graphics();
-        c.fillStyle(0x000000, 0.3); c.fillEllipse(cp.x, cp.y + 4, 70, 9);
-        // Booth
-        c.fillStyle(0x8a92a0, 1); c.fillRect(cp.x - 30, cp.y - 34, 20, 36);
-        c.fillStyle(0xa8b0bc, 1); c.fillRect(cp.x - 30, cp.y - 34, 20, 3);
-        c.fillStyle(0x2a3040, 0.9); c.fillRect(cp.x - 26, cp.y - 28, 12, 9); // window
-        c.fillStyle(0x5a3a70, 0.9); c.fillRect(cp.x - 30, cp.y - 14, 20, 3); // stripe
-        // Barrier arm across the road
-        c.fillStyle(0x6a7280, 1); c.fillRect(cp.x - 8, cp.y - 16, 4, 18);
-        c.fillStyle(0xa8b0bc, 1); c.fillRect(cp.x - 6, cp.y - 16, 46, 4);
-        c.fillStyle(0x5a3a70, 0.9);
-        c.fillRect(cp.x + 2, cp.y - 16, 6, 4); c.fillRect(cp.x + 16, cp.y - 16, 6, 4); c.fillRect(cp.x + 30, cp.y - 16, 6, 4);
-        c._sortY = cp.y;
-        scene.objectLayer.add(c);
-        const note = scene.add.text(cp.x, cp.y - 44,
-          'PRESENT PERMIT ON ENTRY\n(the office is not receiving — Act 2 under construction)', {
-          fontFamily: 'monospace', fontSize: '9px', color: '#c8ccd4',
-          align: 'center', stroke: '#14141e', strokeThickness: 3,
-        }).setOrigin(0.5, 1).setDepth(600);
-        note._sortY = cp.y - 1;
-        scene.objectLayer.add(note);
-
-        // ── Crucible yard by the Requisition Office — the melting-down ──
-        const cr = at(5.5, 18.8);
-        const q = scene.add.graphics();
-        q.fillStyle(0x000000, 0.3); q.fillEllipse(cr.x, cr.y + 3, 34, 7);
-        q.fillStyle(0x4a4a52, 1); q.fillRect(cr.x - 10, cr.y - 16, 20, 18);
-        q.fillStyle(0x5a5a64, 1); q.fillRect(cr.x - 10, cr.y - 16, 20, 3);
-        q.fillStyle(0xff7b2a, 0.9); q.fillRect(cr.x - 6, cr.y - 12, 12, 4); // melt glow
-        q.fillStyle(0xffc878, 0.18); q.fillCircle(cr.x, cr.y - 10, 16);
-        // The queue's surrendered charms — a sad little pile
-        q.fillStyle(0xb8742c, 0.9);
-        q.fillRect(cr.x + 14, cr.y - 4, 3, 2); q.fillRect(cr.x + 18, cr.y - 6, 2, 3);
-        q.fillRect(cr.x + 16, cr.y - 2, 4, 2);
-        q._sortY = cr.y;
-        scene.objectLayer.add(q);
-
-        // ── Pines on the west approach ──
-        const pg = scene.add.graphics();
-        [[4, 8.6], [7, 9.2], [10, 8.4], [4, 14.6], [8, 15.2]].forEach(([px, py]) => {
-          const p = at(px, py);
-          pg.fillStyle(0x000000, 0.3); pg.fillEllipse(p.x, p.y + 2, 18, 5);
-          pg.fillStyle(0x1c2a20, 1);
-          pg.fillTriangle(p.x, p.y - 44, p.x - 12, p.y - 6, p.x + 12, p.y - 6);
-          pg.fillStyle(0x24342a, 1);
-          pg.fillTriangle(p.x, p.y - 46, p.x - 9, p.y - 20, p.x + 9, p.y - 20);
-          pg.fillStyle(0x141e12, 1); pg.fillRect(p.x - 2, p.y - 6, 4, 7);
-        });
-        scene.groundLayer.add(pg);
-      },
+      // The pictures are laid out in 13-painted-world; how they were made is in
+      // tools/art
+      dress(scene) { if (scene.hasPaint()) scene.paintMiedzno(); },
     };
   })(),
 };
@@ -1398,8 +958,8 @@ const BABA = {
 // Age ~9. Sits on the idol base. Carries a jar of dead fireflies she
 // insists are sleeping. Unnervingly calm. First contact in Wyrdów.
 const ZUZKA = {
-  cartX: CENTER - 0.5,
-  cartY: CENTER - 1.8,
+  cartX: CENTER + 0.75,   // on the edge of the idol's stone steps
+  cartY: CENTER - 0.35,
   interactRadius: 2.0,
 };
 
@@ -1409,8 +969,8 @@ const ZUZKA = {
 const EZRA = {
   // Moved north — sits just outside the Weaver's house on the northern row
   // of buildings, well clear of Baba Elżbieta on the eastern side.
-  cartX: 6.5,
-  cartY: 6.5, // in front of the top-left house, near the road but not on it
+  cartX: 7.3,
+  cartY: 7.5, // under the awning of the top-left house, before its open window
   interactRadius: 2.2,
 };
 
@@ -1429,7 +989,7 @@ const DZIADEK = {
 // During the day she IS Marta. At dawn and dusk an Ibbur — a wandering
 // righteous soul — speaks through her with eyes half-closed.
 const MARTA = {
-  cartX: 4.2,
+  cartX: 6.2,
   cartY: 13.5,
   interactRadius: 2.0,
 };
@@ -1815,6 +1375,10 @@ Object.assign(JOURNAL_ENTRIES, {
     title: 'Cure Codex — The Second Fragment', type: 'quest', category: 'The Cure', town: 'miedzno',
     text: "Seven names, arranged like a recipe, held in the amber of the Sleeper's iris. Not ingredients — attendances. To be read reflected, the way Hana reads. Attended nightly, the way Golda attends. Answered the same, not fast, the way the hill answers. The seventh line is empty — VACANT, you might say. ADMINISTRATIVE. The Cure is not a substance. It is a way of keeping people lit.",
   },
+  one_short: {
+    title: 'One Entry Short', type: 'observe', category: 'Discovery', town: 'miedzno',
+    text: "The Overseer's ledger came out one entry short on the evening I left. The Enumerator looked at me for as long as it takes to read a name, and wrote nothing. I think that was the bravest thing anyone did in Miedźno all week.",
+  },
   ladder_room: {
     title: 'The Room That Stays Hers', type: 'observe', category: 'Discovery', town: 'miedzno',
     text: "At the head of The Ladder's stairs there is a door marked VACANT — ADMINISTRATIVE, and under it, in pencil, in a second hand: no. Eleven years ago a woman lodged here, paid in advance, and went up the hill. Cyla keeps the room made. The lock is polished from being checked, never from being opened. Some vacancies are a kind of attendance.",
@@ -1985,13 +1549,19 @@ const BABA_DIALOGUE = {
   ],
 
   // ─── SCENE 5: Act 2+ — First Return ──────────────────────────────
+  // Act 1 is over and the traveller has not left yet
+  act2_beforeRoad: [
+    ">She looks at you, then at the east road, then at you again.",
+    "Miedźno. Srulik. I have said it once already, and I don't enjoy repeating good advice.",
+  ],
+
   // Optional callback scene for later acts.
   // Baba gives the burnt braid keepsake.
   act2_firstReturn: [
     "You came back. I didn't think you would. I hoped, but I'm old enough not to confuse hoping with expecting.",
     "Sit down. Tell me what the roads showed you. Leave nothing out — even the parts that don't make sense. Especially those parts.",
     ">After you share your progress.",
-    "Hmm. The midpoint twist — yes. I suspected. My mother suspected before me. There's a difference between a cure that fails and a cure that is made to fail. One is tragedy. The other is a choice someone made and hoped you'd never find out about.",
+    "Hmm. Yes. I suspected. My mother suspected before me. There's a difference between a cure that fails and a cure that is made to fail. One is tragedy. The other is a choice someone made and hoped you'd never find out about.",
     "You're going to find out about it. That's what the mark is for.",
     ">She stands, slower than before.",
     "I won't be here when you come back next time. Don't make that face — I'm not dying. I'm moving. The Regency has filed a compliance review on the village and I have approximately four days before they send someone who actually knows what they're looking for. I'll be in the forest. The domovoi knows where.",
@@ -2545,6 +2115,8 @@ const ambientAudio = new AmbientAudio();
 // All tracks are gated behind the player's first keypress (handled by
 // GameScene which calls ambientAudio.init() — we piggyback on the same
 // gesture by deferring playback until music.unlock() is called).
+// Add 'miedzno_theme' here once assets/music/miedzno_theme.mp3 exists
+const TOWN_TRACKS_READY = [];
 class MusicManager {
   constructor() {
     this.scene = null;            // last scene that registered the manager
@@ -2558,7 +2130,11 @@ class MusicManager {
       crossroads_quest:   0.10,
       vision_theme:       0.80,
       poludnica_theme:    0.90,
+      miedzno_theme:      0.65,
     };
+    // A town's own tune. Until its file is in assets/music and named in
+    // TOWN_TRACKS_READY below, the town borrows Wyrdów's.
+    this.townBeds = { miedzno: 'miedzno_theme' };
     // Active duck requests (lowest target wins for ambient)
     this._duckRequests = new Set();
     this._ambientNaturalTarget = 0.65;
@@ -2579,6 +2155,7 @@ class MusicManager {
       'crossroads_quest',
       'vision_theme',
       'poludnica_theme',
+      ...TOWN_TRACKS_READY,
     ];
     for (const f of files) {
       try { scene.load.audio(f, base + f + '.mp3'); } catch (e) {}
@@ -2656,7 +2233,8 @@ class MusicManager {
   _stopAfterFade(key, ms) {
     const s = this.sounds[key]; if (!s) return;
     this._tweenTo(key, 0, ms);
-    setTimeout(() => { try { if (s.isPlaying) s.stop(); } catch (e) {} }, ms + 60);
+    // (unless somebody has asked for it again in the meantime)
+    setTimeout(() => { try { if (s.isPlaying && !s._natural) s.stop(); } catch (e) {} }, ms + 60);
   }
 
   // ── ambient ducking (multi-source, lowest target wins) ──────────
@@ -2667,7 +2245,7 @@ class MusicManager {
     for (const r of this._duckRequests) target = Math.min(target, r);
     // Natural ambient target is the lowest legacy duck request. The
     // priority stack layers on top of this via _applyAll.
-    const s = this.sounds['wyrdow_ambient'];
+    const s = this.sounds[this._bedNow || 'wyrdow_ambient'];
     if (s) s._natural = target;
     this._applyAll(ms);
   }
@@ -2752,13 +2330,21 @@ class MusicManager {
   }
 
   // ── trigger API ─────────────────────────────────────────────────
-  startAmbient() {
+  // The tune under everything: the town's own if there is one
+  _bedFor(town) {
+    const own = this.townBeds[town];
+    return own && this.sounds[own] ? own : 'wyrdow_ambient';
+  }
+  startAmbient(town = townKeyOf()) {
     this._gated(() => {
-      const s = this._start('wyrdow_ambient', { loop: true });
-      if (s) this._tweenTo('wyrdow_ambient', this._ambientNaturalTarget, 2500);
+      const bed = this._bedFor(town);
+      if (this._bedNow && this._bedNow !== bed) this._stopAfterFade(this._bedNow, 1800);
+      this._bedNow = bed;
+      const s = this._start(bed, { loop: true });
+      if (s) this._tweenTo(bed, this._ambientNaturalTarget, 2500);
     });
   }
-  stopAmbient(ms = 2000) { this._gated(() => this._stopAfterFade('wyrdow_ambient', ms)); }
+  stopAmbient(ms = 2000) { this._gated(() => this._stopAfterFade(this._bedNow || 'wyrdow_ambient', ms)); }
 
   playAwakening(volume = 0.40, fadeOutMs = null) {
     this._gated(() => {
@@ -3106,6 +2692,15 @@ class GameScene extends Phaser.Scene {
     // with their own compact build/update path (LBA mandate)
     this.town = activeTown();
     this._transitioning = false; // reset on every (re)build — travel/doors set it
+    // Things drawn before the last door or road are gone, but this scene
+    // still remembered them, so the clock, the weather, the smoke and the
+    // portraits never came back after the first visit indoors
+    Object.keys(this).forEach((k) => {
+      const v = this[k];
+      if (v && v instanceof Phaser.GameObjects.GameObject && !v.scene) this[k] = null;
+    });
+    this._camFocus = null; this._cutsceneActive = false; this._knock = null; this._round = null; this._lineHook = null;
+    if (this.town.id === 'miedzno') gameState.beenToMiedzno = true;
     // scene.restart destroys all cameras — the UI camera must be rebuilt,
     // not reused, or every fixed-position element silently vanishes
     this._uiCam = null;
@@ -3148,18 +2743,27 @@ class GameScene extends Phaser.Scene {
     this.officerScenePlayed = false;
     this.act1TitleShown = false;
 
-    this.drawGround();
-    this.drawAllHouses();
+    this._paintedTown = !!this.town.painted && this.hasPaint();
+    this._heroFig = null; this._pairs = null; this._heroPose = null; this._nightHeld = null; this._eyeLight = 0;
+    if (!this._paintedTown) {
+      this.drawGround();
+      this.drawAllHouses();
+    }
     // ── Wyrdów-specific world: idol, shrines, quest, the whole cast ──
     const isWyrdow = this.town.id === 'wyrdow';
     this._folk = null; // the same scene object serves every town
     if (isWyrdow) {
-      this.drawStrawIronIdol();
-      this.drawWaysideShrines();
-      this.drawVillageWell();
-      this.drawSignposts();
-      this.drawScatterDetails();
-      this.drawMarkers();
+      if (this._paintedTown) {
+        this.paintWyrdow();
+        this.paintMarkers();
+      } else {
+        this.drawStrawIronIdol();
+        this.drawWaysideShrines();
+        this.drawVillageWell();
+        this.drawSignposts();
+        this.drawScatterDetails();
+        this.drawMarkers();
+      }
       this.resetFolkAnchors();
       this.createBabaElzbieta();
       // FIX 1 — initialise Zuzka auto-approach flags so cold-state checks
@@ -3173,17 +2777,19 @@ class GameScene extends Phaser.Scene {
       this.createDziadek();
       this.drawAbandonedInnDetails();
       this.createFolk();
+      if (this._paintedTown) this.paintVillagers();
     } else if (this.town.dress) {
-      // Non-Wyrdów towns dress themselves + get data-driven NPCs
+      // Other towns dress themselves, and their people live their own day
       this.town.dress(this);
     }
     this.createTownNpcs();
+    if (!isWyrdow && this.createTownFolk) this.createTownFolk();
     this.createPlayer();
     // Returning from an interior (or travelling): spawn where the door says
-    if (this._spawnOverride) {
-      this.playerCartX = this._spawnOverride.x;
-      this.playerCartY = this._spawnOverride.y;
-    }
+    // A saved game taken up again in another town starts at its gate, clear
+    // of the road that leads away.
+    const at = this._spawnOverride || (!isWyrdow && this.town.entry);
+    if (at) { this.playerCartX = at.x; this.playerCartY = at.y; }
     this.createLightPools();
     this.initAmbientParticles();
     if (isWyrdow) this.createCreatures();
@@ -3298,7 +2904,7 @@ class GameScene extends Phaser.Scene {
     this.interactPrompt = this.add.text(0, 0, '', {
       fontFamily: 'Georgia, serif', fontSize: '11px',
       color: '#aa9966', stroke: '#111111', strokeThickness: 3, align: 'center',
-    }).setOrigin(0.5, 1).setDepth(998);
+    }).setOrigin(0.5, 1).setDepth(998).setResolution(2);
 
     // Thread knot HUD (top right) — created hidden, shown when quest activates
     this.createThreadKnotHUD();
@@ -3340,6 +2946,11 @@ class GameScene extends Phaser.Scene {
       this.updateMarkProximity();
     }
     this.updateGameClock(delta);
+    if (this._paintedTown) {
+      if (!isWyrdow) this.updateFolk(time, delta);
+      this.updatePaintedTown(time, delta);
+      if (isWyrdow) this.updateMarkGlow(time);
+    }
 
     // Animate grass sway
     this.updateGrass(time);
@@ -3402,16 +3013,16 @@ class GameScene extends Phaser.Scene {
         }
         this._idolEyeGfx.clear();
         const ex = this.idolScreenX;
-        const ey = this.idolScreenY - 65;
+        const ey = this.idolScreenY - (this._paintedTown ? IDOL_FACE : 65), sp = this._paintedTown ? 4.3 : 3;
         const openAmt = this.idolEyesOpen;
         // Eerie glowing eyes
         this._idolEyeGfx.fillStyle(PAL.eerieGlow, 0.7 * openAmt);
-        this._idolEyeGfx.fillCircle(ex - 3, ey, 2.5 * openAmt);
-        this._idolEyeGfx.fillCircle(ex + 3, ey, 2.5 * openAmt);
+        this._idolEyeGfx.fillCircle(ex - sp, ey, 2.5 * openAmt);
+        this._idolEyeGfx.fillCircle(ex + sp, ey, 2.5 * openAmt);
         // Bright center
         this._idolEyeGfx.fillStyle(PAL.shrineGlow, 0.9 * openAmt);
-        this._idolEyeGfx.fillCircle(ex - 3, ey, 1.2 * openAmt);
-        this._idolEyeGfx.fillCircle(ex + 3, ey, 1.2 * openAmt);
+        this._idolEyeGfx.fillCircle(ex - sp, ey, 1.2 * openAmt);
+        this._idolEyeGfx.fillCircle(ex + sp, ey, 1.2 * openAmt);
         // Glow halo
         this._idolEyeGfx.fillStyle(PAL.eerieGlow, 0.15 * openAmt);
         this._idolEyeGfx.fillCircle(ex, ey, 12 * openAmt);
@@ -3439,7 +3050,14 @@ class GameScene extends Phaser.Scene {
       const doorY = bsy - 14;
       const swing = Math.sin(time * 0.01) * this.babaBellSwing;
       // Two small copper bells
-      for (const bx of [-2, 5]) {
+      if (this._paintedTown) {
+        for (const s of [-1, 1]) {
+          const w = this._cartToWorld(17.38 + s * 0.38, 11.07), by = w.y - 0.95 * LIFT, sx = Math.round(w.x + swing * 0.6);
+          this._bellGfx.fillStyle(0x6a3a20, 1); this._bellGfx.fillRect(sx - 2, by - 3, 5, 5);
+          this._bellGfx.fillStyle(0xe09a5c, 1); this._bellGfx.fillRect(sx - 1, by - 3, 3, 4);
+          this._bellGfx.fillStyle(0xffd9a0, 1); this._bellGfx.fillRect(sx - 1, by - 2, 1, 2);
+        }
+      } else for (const bx of [-2, 5]) {
         this._bellGfx.lineStyle(1, PAL.copper, 0.6);
         this._bellGfx.beginPath();
         this._bellGfx.moveTo(doorX + bx + 2, doorY - 1);
@@ -3492,6 +3110,7 @@ class GameScene extends Phaser.Scene {
       this.checkBrelTrigger();
     }
     this.handleInteraction();
+    if (this.town.id === 'miedzno') this.checkDeparture();
     this.updateCamera();
     this.sortObjects();
   }
@@ -3669,6 +3288,7 @@ Object.assign(GameScene.prototype, {
   showDialogueLine() {
     const cam = this.cameras.main;
     const entry = this.dialogueLines[this.dialogueIndex];
+    if (this._lineHook) this._lineHook(this.dialogueIndex, typeof entry === 'string' ? entry : '');
 
     // ── CHOICE PROMPT ─────────────────────────────────────────────
     if (entry && typeof entry === 'object' && entry.type === 'choice') {
@@ -3962,6 +3582,8 @@ Object.assign(GameScene.prototype, {
       : /Dziadek|Józef/.test(name) ? 'dziadek'
       : /Brel|Officer/.test(name) ? 'brel'
       : null;
+    if (this._engraving) this._engraving.setVisible(false);
+    if (this._showEngraving && this._showEngraving(name)) return;
     if (!key) { if (this._portraitC) this._portraitC.setVisible(false); return; }
 
     const cam = this.cameras.main;
@@ -4185,6 +3807,7 @@ Object.assign(GameScene.prototype, {
   closeDialogue() {
     this.dialogueActive = false;
     if (this._portraitC) this._portraitC.setVisible(false);
+    if (this._engraving) this._engraving.setVisible(false);
     this.choiceActive = false;
     if (typeof music !== 'undefined' && /Baba/.test(this.dialogueSpeaker || '')) {
       music.stopBaba();
@@ -4337,6 +3960,9 @@ Object.assign(GameScene.prototype, {
     // sets act=2 immediately, which used to serve Act 2 farewell content
     // in the very next conversation of Act 1.
     if (gameState.act >= 2 && gameState.act1Complete) {
+      // She says "you came back" to someone who has been away
+      const been = gameState.beenToMiedzno || Object.keys(gameState.miedznoState.met || {}).length > 0;
+      if (!been && !gameState.hasBurntBraid) return { lines: BABA_DIALOGUE.act2_beforeRoad, onClose: null };
       if (!gameState.hasBurntBraid) {
         return {
           lines: BABA_DIALOGUE.act2_firstReturn,
@@ -5595,6 +5221,11 @@ Object.assign(GameScene.prototype, {
     this.objectLayer = this.add.container(0, 0);
     this.dustParticles = [];
 
+    this._interiorEmber = null; this._interiorBaba = null;
+    this._pairs = null; this._heroFig = null; this._heroPose = null; this._folk = null; this._halos = null;
+    const painted = !!T.painted && this.hasPaint();
+    if (painted) this.paintRoom();
+    else {
     // ── Wood plank floor — hand-lit diamonds, warmer near the stove ──
     const floor = this.add.graphics();
     for (let y = 1; y < T.size - 1; y++) {
@@ -5647,6 +5278,7 @@ Object.assign(GameScene.prototype, {
     //    carries its own furnish(scene) on the TownDefinition ──
     if (T.id === 'baba_house_interior') this._furnishBabaHouse();
     if (T.furnish) T.furnish(this);
+    }
 
     // ── Player ──
     this.createPlayer();
@@ -5659,9 +5291,16 @@ Object.assign(GameScene.prototype, {
     const c = cartToIso(T.size / 2, T.size / 2);
     this._interiorCamTarget = {
       x: c.x + this.worldOffset.x,
-      y: c.y + this.worldOffset.y - 20,
+      y: c.y + this.worldOffset.y - (painted ? 34 : 20),
     };
     this.cameras.main.setZoom(2.1);
+    // A painted room is shown whole, whatever the window
+    this._roomFit = null;
+    if (painted) {
+      const R = this.cache.json.get(this._paintKey())['room_' + T.painted];
+      this._roomFit = { w: R.w, h: R.h };
+      this._interiorCamTarget = { x: R.x + R.w / 2 + this.worldOffset.x, y: R.y + R.h / 2 + this.worldOffset.y };
+    }
 
     // ── Input (mirrors the village bindings; unified in loader cleanup) ──
     const arrowKeys = this.input.keyboard.createCursorKeys();
@@ -5697,7 +5336,7 @@ Object.assign(GameScene.prototype, {
     this.interactPrompt = this.add.text(0, 0, '', {
       fontFamily: 'Georgia, serif', fontSize: '11px',
       color: '#aa9966', stroke: '#111111', strokeThickness: 3, align: 'center',
-    }).setOrigin(0.5, 1).setDepth(998).setVisible(false);
+    }).setOrigin(0.5, 1).setDepth(998).setVisible(false).setResolution(2.5);
     this._examinePoints = T.examine || [];
 
     // Interior casts ride the same data-driven NPC system as the towns
@@ -5716,6 +5355,11 @@ Object.assign(GameScene.prototype, {
       this.babaFrame = 0;
       this.drawBabaFrame(0);
       this._interiorBaba = { x: 3.2, y: 3.4 };
+      if (painted) {
+        this.babaGfx.setVisible(false);
+        this._interiorBaba.fig = this.makeFigure('baba');
+        bc.add(this._interiorBaba.fig.c);
+      }
     }
 
     this._setupUICamera();
@@ -5826,6 +5470,9 @@ Object.assign(GameScene.prototype, {
     // Pin the cosy camera (view centre = scroll + viewport/2, zoom-independent)
     if (this._interiorCamTarget) {
       const cam = this.cameras.main;
+      if (this._roomFit) {
+        cam.setZoom(Phaser.Math.Clamp(Math.min(cam.width / (this._roomFit.w + 16), cam.height / (this._roomFit.h - 6)), 1.2, 2.4));
+      }
       cam.scrollX = this._interiorCamTarget.x - cam.width / 2;
       cam.scrollY = this._interiorCamTarget.y - cam.height / 2;
     }
@@ -5838,6 +5485,8 @@ Object.assign(GameScene.prototype, {
     this.updatePlayerPosition();
     this.sortObjects();
     this.updateTownNpcs(time, delta);
+    if (this._halos) this.updateRoom(time);
+    if (this._heroFig) this._lightFigure(this._heroFig, this.playerCartX, this.playerCartY);
     // Ember breathing
     if (this._interiorEmber) {
       if (!this._emberGfx) { this._emberGfx = this.add.graphics(); this._emberGfx.setDepth(996); }
@@ -5866,7 +5515,11 @@ Object.assign(GameScene.prototype, {
       }
       // Slow indoor breathing
       const bt = Math.floor(time / 1600) % 2;
-      if (bt !== this.babaFrame) { this.babaFrame = bt; this.drawBabaFrame(bt); }
+      if (this._interiorBaba.fig) {
+        const dx = this.playerCartX - this._interiorBaba.x, dy = this.playerCartY - this._interiorBaba.y;
+        this.poseFigure(this._interiorBaba.fig, Math.hypot(dx, dy) < 3.4 ? this._dir8(dx, dy) : 0, bt);
+        this._lightFigure(this._interiorBaba.fig, this._interiorBaba.x, this._interiorBaba.y);
+      } else if (bt !== this.babaFrame) { this.babaFrame = bt; this.drawBabaFrame(bt); }
     }
     if (!promptShown) promptShown = this.tryTownNpcInteraction();
     if (!promptShown) {
@@ -5878,7 +5531,7 @@ Object.assign(GameScene.prototype, {
         const iso = cartToIso(pt.x, pt.y);
         this.interactPrompt.setText(pt.prompt);
         this.interactPrompt.setPosition(iso.x + this.worldOffset.x,
-                                        iso.y + this.worldOffset.y - 40);
+                                        iso.y + this.worldOffset.y - (this._heroFig ? 48 + this._liftPx(pt.x, pt.y) : 40));
         this.interactPrompt.setVisible(true);
         if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
           this.interactPrompt.setVisible(false);
@@ -6029,6 +5682,11 @@ Object.assign(GameScene.prototype, {
     const mg = this.markerGraphics[idx];
     if (!mg) return;
     const px = mg._mx, py = mg._my;
+    if (mg._stones) {                                    // painted: the stone with the knot on it
+      mg._stones[0].setVisible(false); mg._stones[1].setVisible(true);
+      this.transitionMarkerGlowToAmber(mg);
+      return;
+    }
     mg.clear();
 
     // Glowing base stone
@@ -6864,6 +6522,7 @@ Object.assign(GameScene.prototype, {
     g.beginPath(); g.moveTo(-1.5, -20); g.lineTo(1.5, -20); g.strokePath();
 
     officer.add([shadow, legs, g]);
+    this._brelBody = this.addActor(officer, 'brel', { idle: FIG.act });
     officer._sortY = oy;
     officer.setAlpha(0);
     this.focusCamera({ follow: officer, dy: -14, zoom: 1.15 });
@@ -6949,7 +6608,8 @@ Object.assign(GameScene.prototype, {
       onDone: () => {
         // Pin the notice to the idol's post, at reading height
         const nx = scene.idolScreenX;
-        const ny = scene.idolScreenY - 14;
+        const ny = scene.idolScreenY - (scene._paintedTown ? 44 : 14);
+        if (scene._brelBody) { scene._brelBody.pin = scene.time.now + 1500; scene._brelBody.face = 5; }
         const notice = scene.add.graphics();
         notice.fillStyle(0xf4f0e8, 1);
         notice.fillRect(-7, -9, 14, 12);
@@ -7199,6 +6859,7 @@ Object.assign(GameScene.prototype, {
     this._brelThemeOsc = null;
   },
   playKnockSFX() {
+    if (this._brelBody) { this._brelBody.knock = this.time.now + 620; this._brelBody.face = undefined; }
     try { sfx.play('knock_brel'); } catch (e) {}
     if (!ambientAudio.ctx) return;
     const ctx = ambientAudio.ctx;
@@ -7274,6 +6935,7 @@ Object.assign(GameScene.prototype, {
       g.rotation = moving ? Math.sin(phase) * 0.05 : 0;
     };
     this.objectLayer.add(c);
+    this.addActor(c, 'oldman');
     return c;
   },
   drawIdolEyes(open) {
@@ -7281,7 +6943,7 @@ Object.assign(GameScene.prototype, {
       this.idolEyesGfx = this.add.graphics();
       // (they used to open near its feet — nobody saw, it was off camera)
       this.idolEyesGfx.x = this.idolScreenX;
-      this.idolEyesGfx.y = this.idolScreenY - 65;
+      this.idolEyesGfx.y = this.idolScreenY - (this._paintedTown ? IDOL_FACE : 65);
       this.idolEyesGfx._sortY = this.idolEyesGfx.y + 1000;
       this.objectLayer.add(this.idolEyesGfx);
     }
@@ -7805,6 +7467,7 @@ Object.assign(GameScene.prototype, {
     this.idleAnimActive = false;
     this.idleHeadOffset = 0;
 
+    this._heroDir = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) & 7;
     // Determine facing direction
     if (dx > 0 && dy < 0) this.playerFacing = 'ne';
     else if (dx > 0 && dy > 0) this.playerFacing = 'se';
@@ -7821,8 +7484,23 @@ Object.assign(GameScene.prototype, {
     const stanceMul = this._stanceQuiet ? 0.55
       : (this.briskKey && this.briskKey.isDown ? 1.5 : 1);
     const speed = this.moveSpeed * stanceMul * (delta / 16);
-    const newX = this.playerCartX + dx * speed;
-    const newY = this.playerCartY + dy * speed;
+    let newX = this.playerCartX + dx * speed;
+    let newY = this.playerCartY + dy * speed;
+    // Ledges: nobody steps up or down a wall, only along the stairs
+    if (this.town && (this.town.heightAt || this.town.solids)) {
+      const here = this.heightAt(this.playerCartX, this.playerCartY);
+      // whoever is standing inside something (a scene put him there) may walk out of it
+      const solids = (this.town.solids || []).filter(([x0, y0, x1, y1]) =>
+        !(this.playerCartX > x0 && this.playerCartX < x1 && this.playerCartY > y0 && this.playerCartY < y1));
+      const steep = (x, y) => Math.abs(this.heightAt(x, y) - here) > 0.3
+        || solids.some(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1);
+      if (steep(newX, newY)) {
+        if (!steep(newX, this.playerCartY)) newY = this.playerCartY;
+        else if (!steep(this.playerCartX, newY)) newX = this.playerCartX;
+        else { newX = this.playerCartX; newY = this.playerCartY; }
+        dx = Math.sign(newX - this.playerCartX) * Math.abs(dx); dy = Math.sign(newY - this.playerCartY) * Math.abs(dy);
+      }
+    }
     const tileX = Math.floor(newX), tileY = Math.floor(newY);
 
     // Collision reads the ACTIVE town's grid — interiors bring their own
@@ -8059,7 +7737,7 @@ Object.assign(GameScene.prototype, {
         this.interactPrompt.setText(door.prompt);
         this.interactPrompt.setPosition(
           dIso.x + this.worldOffset.x,
-          dIso.y + this.worldOffset.y - 34
+          dIso.y + this.worldOffset.y - (this._paintedTown ? 50 : 34)
         );
         this.interactPrompt.setVisible(true);
         if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
@@ -8102,7 +7780,7 @@ Object.assign(GameScene.prototype, {
         this.interactPrompt.setText(pt.prompt);
         this.interactPrompt.setPosition(
           eIso.x + this.worldOffset.x,
-          eIso.y + this.worldOffset.y - 40
+          eIso.y + this.worldOffset.y - (this._paintedTown ? 50 + this._liftPx(pt.x, pt.y) : 40)
         );
         this.interactPrompt.setVisible(true);
         if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
@@ -8204,9 +7882,9 @@ Object.assign(GameScene.prototype, {
     this.observationZones = [
       { id: 'idol',       x: CENTER - 0.5,    y: CENTER - 0.5, r: 3,
         text: "The idol's eyes are closed. You are almost certain they were open a moment ago." },
-      { id: 'inn_window', x: 6,               y: 9,            r: 2,
+      { id: 'inn_window', x: 6.2,             y: 11.4,         r: 1.7,
         text: "One of the boards on the window is newer than the others. It was replaced from the inside." },
-      { id: 'inn_door',   x: 7,               y: 9,            r: 1.5,
+      { id: 'inn_door',   x: 7,               y: 11.4,         r: 1.3,
         text: "The offering bowl is empty. There are no animal tracks around it. Whatever takes the food doesn't touch the ground." },
       { id: 'baba_door',  x: BABA.cartX,      y: BABA.cartY,   r: 2,
         text: "The copper bells haven't moved. But they're warm — warmer than the air around them." },
@@ -8221,7 +7899,7 @@ Object.assign(GameScene.prototype, {
         text: "His hands never shake. He has been doing this for a very long time. The needle moves with the certainty of someone who has never once doubted that mending things is worthwhile." },
       { id: 'ezra_boots',    x: EZRA.cartX - 0.3, y: EZRA.cartY + 0.2, r: 1.2,
         text: "The boots have no owner's name. The sole is worn in a pattern you recognise — the same uneven gait as the figure in the third vision. The one who almost turned around.\n\nA small copper wire is wound around the left heel. Recently. The leather around it is still uncracked." },
-      { id: 'ezra_workbench', x: EZRA.cartX - 1.2, y: EZRA.cartY,     r: 1.4,
+      { id: 'ezra_workbench', x: EZRA.cartX + 0.95, y: EZRA.cartY - 0.1, r: 1.2,
         text: "A small drawer is slightly open. Inside: a folded piece of paper, very old, a single word in careful handwriting. The word is a name. You can't quite read it from here." },
       { id: 'ezra_stool_wire', x: EZRA.cartX,     y: EZRA.cartY + 0.4, r: 1.0,
         text: "The space where the copper wire sat in his apron pocket has a small impression — it's been there a long time. Eleven years. You can see where the wire's shape wore into the fabric.",
@@ -8276,7 +7954,7 @@ Object.assign(GameScene.prototype, {
 
     // ── Ritual 2: Domovoi Offering ──
     // Door zone position (matches inn doorstep observation zone)
-    this._domovoiZone = { x: 7, y: 9, r: 1.5 };
+    this._domovoiZone = { x: 7, y: 11.35, r: 1.5 };
     // Sequence of items left at the door — mirrored from the save so a
     // reload mid-ritual doesn't eat the bread and reset the sequence
     this._domovoiSequence = (gameState.domovoiSequence || []).slice();
@@ -8285,7 +7963,7 @@ Object.assign(GameScene.prototype, {
     // Stored as collectible spawns; player picks them up by walking onto.
     this._worldItems = [
       { id: 'bread', x: 11, y: 16, taken: false, color: 0xc8a468 },
-      { id: 'salt',  x: 16, y: 8,  taken: false, color: 0xeeeae0 },
+      { id: 'salt',  x: 18.9, y: 6.9, taken: false, color: 0xeeeae0 },
       // (taken flags are re-synced from gameState.worldItemsTaken below —
       //  without that, every reload respawned the items for duplication)
       // Memory Fragment under the south signpost — only visible after Domovoi Scene 2
@@ -8477,6 +8155,7 @@ Object.assign(GameScene.prototype, {
       const iso = cartToIso(it.x, it.y);
       const sx = iso.x + this.worldOffset.x;
       const sy = iso.y + this.worldOffset.y;
+      if (this._paintedTown) { this.paintWorldItem(this._worldItemGfx, it, Math.round(sx), Math.round(sy), time); continue; }
       this._worldItemGfx.fillStyle(0x000000, 0.35);
       this._worldItemGfx.fillEllipse(sx, sy + 3, 8, 2);
       this._worldItemGfx.fillStyle(it.color, 1);
@@ -9143,6 +8822,7 @@ Object.assign(GameScene.prototype, {
 Object.assign(GameScene.prototype, {
   updateInnSmoke(time, delta) {
     if (!this._innSmokeGfx) return;
+    const squares = this._paintedTown;
     this._innSmokeNextPuff -= delta;
     if (this._innSmokeNextPuff <= 0) {
       // Randomised spacing 3–8 seconds, tighter while the domovoi speaks
@@ -9167,8 +8847,16 @@ Object.assign(GameScene.prototype, {
       p.life -= 0.00025 * delta;
       if (p.life <= 0) { this._innSmoke.splice(i, 1); continue; }
       g.fillStyle(0x2a2420, p.life * 0.55);
-      g.fillCircle(p.x, p.y, p.r);
+      if (squares) {                                   // the same smoke as the other chimneys
+        const n = Math.round(p.r * 1.7), q = Math.max(1, Math.round(n / 4)), x = Math.round(p.x - n / 2), y = Math.round(p.y - n / 2);
+        g.fillRect(x + q, y, n - q * 2, n); g.fillRect(x, y + q, n, n - q * 2);
+      } else g.fillCircle(p.x, p.y, p.r);
     }
+  },
+  // A pen that draws nothing
+  _blankPen() {
+    const pen = new Proxy({}, { get: () => () => pen });
+    return pen;
   },
   // ── AMBIENT CREATURES ─────────────────────────────────────────────
   // Crow on the idol, wandering black cat, pecking chickens, shrine
@@ -9252,8 +8940,10 @@ Object.assign(GameScene.prototype, {
   },
   updateCreatures(time, delta) {
     if (!this.creatureGfx) return;
-    const g = this.creatureGfx;
-    g.clear();
+    const painted = this._paintedTown && this._makeAnimal;
+    // The behaviour below is shared; painted animals only skip its drawing
+    const g = painted ? (this._noDraw = this._noDraw || this._blankPen()) : this.creatureGfx;
+    this.creatureGfx.clear();
 
     const px = this.playerCartX, py = this.playerCartY;
     const woX = this.worldOffset.x, woY = this.worldOffset.y;
@@ -9664,6 +9354,7 @@ Object.assign(GameScene.prototype, {
       g.fillStyle(0x4a4a55, m.alpha);
       g.fillRect(mx, my, 1, 2);
     });
+    if (painted) this.drawPaintedCreatures(time);
   },
   // ── BABA ELŻBIETA ─────────────────────────────────────────────────
   // Hero-fidelity rebuild: broad, hunched matriarch of the Stitched
@@ -9684,7 +9375,7 @@ Object.assign(GameScene.prototype, {
     this.objectLayer.add(container);
     this.drawBabaFrame(0);
 
-    this.drawBabaBench();
+    if (!this._paintedTown) this.drawBabaBench();
   },
   // pose (optional): { step 0-3 while walking, back, act } from 12-game-routines
   drawBabaFrame(frame, pose = {}) {
@@ -10089,6 +9780,22 @@ Object.assign(GameScene.prototype, {
     const ex = iso.x + this.worldOffset.x;
     const ey = iso.y + this.worldOffset.y;
 
+    // (In the painted village his window, bench and stool are pictures)
+    if (!this._paintedTown) this._drawEzraShop(ex, ey);
+
+    const container = this.add.container(ex, ey);
+    const g = this.add.graphics();
+    container.add(g);
+    container._sortY = ey;
+    this.objectLayer.add(container);
+    this.ezraSprite = container;
+    this.ezraGfx = g;
+    this.ezraFrame = 0;
+    this.ezraFrameTimer = 0;
+
+    this.drawEzraFrame(0);
+  },
+  _drawEzraShop(ex, ey) {
     // Tiny workshop stoop behind him — a single weathered plank doorway.
     // Lives in the objectLayer with a _sortY just north of Ezra so it
     // depth-sorts BEHIND him (a fixed scene depth would paint over his
@@ -10126,18 +9833,6 @@ Object.assign(GameScene.prototype, {
     left.setVisible(false);
     this.objectLayer.add(left);
     this.ezraBootsGfx = left;
-
-    const container = this.add.container(ex, ey);
-    const g = this.add.graphics();
-    container.add(g);
-    container._sortY = ey;
-    this.objectLayer.add(container);
-    this.ezraSprite = container;
-    this.ezraGfx = g;
-    this.ezraFrame = 0;
-    this.ezraFrameTimer = 0;
-
-    this.drawEzraFrame(0);
   },
   // Hero-fidelity rebuild: the cobbler at his stool, hunched over the
   // boots that have waited eleven years. Round cap, wire-frame glasses,
@@ -10294,6 +9989,20 @@ Object.assign(GameScene.prototype, {
     const mx = iso.x + this.worldOffset.x;
     const my = iso.y + this.worldOffset.y;
 
+    if (!this._paintedTown) this._drawMartaShed(mx, my);
+
+    const container = this.add.container(mx, my);
+    const g = this.add.graphics();
+    container.add(g);
+    container._sortY = my;
+    this.objectLayer.add(container);
+    this.martaSprite = container;
+    this.martaGfx = g;
+    this.martaBreathPhase = 0;
+
+    this.drawMartaFrame('marta', 0);
+  },
+  _drawMartaShed(mx, my) {
     // Drying shed behind her — a small lean-to with hanging herb bundles
     const shed = this.add.graphics();
     shed.fillStyle(0x2a1c14, 1); shed.fillRect(mx - 16, my - 40, 32, 24);
@@ -10334,17 +10043,6 @@ Object.assign(GameScene.prototype, {
     table.fillRect(mx + 14, my - 6, 4, 1);
     table._sortY = my + 4;
     this.objectLayer.add(table);
-
-    const container = this.add.container(mx, my);
-    const g = this.add.graphics();
-    container.add(g);
-    container._sortY = my;
-    this.objectLayer.add(container);
-    this.martaSprite = container;
-    this.martaGfx = g;
-    this.martaBreathPhase = 0;
-
-    this.drawMartaFrame('marta', 0);
   },
   // Hero-fidelity rebuild. Daytime Marta: russet dress, orange-red
   // headscarf, hands sorting herbs — one arm rises with the breath.
@@ -10602,6 +10300,7 @@ Object.assign(GameScene.prototype, {
     tree.beginPath(); tree.moveTo(dx + 4,  dy - 26); tree.lineTo(dx - 6, dy - 28); tree.strokePath();
     tree._sortY = dy - 8;
     this.objectLayer.add(tree);
+    if (this._paintedTown) tree.clear();                 // the dead tree is painted, and was always there
 
     const container = this.add.container(dx, dy);
     const g = this.add.graphics();
@@ -10849,6 +10548,11 @@ Object.assign(GameScene.prototype, {
     container.add(this.playerGfx);
     this.playerSprite = container;
     this.objectLayer.add(this.playerSprite);
+    // In the painted world the traveller is painted too
+    if (this.town.painted && this.hasPaint()) {
+      this._heroFig = this.makeFigure('hero');
+      container.add(this._heroFig.c);
+    }
 
     this.drawPlayerFrame(0, 'se');
 
@@ -10892,6 +10596,7 @@ Object.assign(GameScene.prototype, {
   // ne=east(right profile), sw=west(left profile).
   // Walk cycle: 4 frames driven by `bob`. Idle: 2-frame breathing.
   drawPlayerFrame(bob, facing) {
+    if (this._heroFig) { this._poseHero(bob, facing); return; }
     const g = this.playerGfx;
     g.clear();
 
@@ -11206,8 +10911,9 @@ Object.assign(GameScene.prototype, {
   updatePlayerPosition() {
     const iso = cartToIso(this.playerCartX, this.playerCartY);
     this.playerSprite.x = iso.x + this.worldOffset.x + (this.playerFxOffsetX || 0);
-    this.playerSprite.y = iso.y + this.worldOffset.y + (this.playerFxOffsetY || 0);
-    this.playerSprite._sortY = this.playerSprite.y;
+    const lift = this._liftPx(this.playerCartX, this.playerCartY);
+    this.playerSprite.y = iso.y + this.worldOffset.y + (this.playerFxOffsetY || 0) - lift;
+    this.playerSprite._sortY = this.playerSprite.y + lift;
   },
   // ── ZUZKA: auto-approach the player on their first village entry ──
   checkZuzkaAutoApproach() {
@@ -12602,8 +12308,9 @@ Object.assign(GameScene.prototype, {
     // Check if on dirt
     const tx = Math.floor(this.playerCartX);
     const ty = Math.floor(this.playerCartY);
+    const dustMap = (this.town && this.town.map) || map;
     if (tx >= 0 && tx < MAP_SIZE && ty >= 0 && ty < MAP_SIZE) {
-      const tile = map[ty][tx];
+      const tile = dustMap[ty][tx];
       if (tile === 1 || tile === 2 || tile === 4 || tile === 5) {
         for (let i = 0; i < 2; i++) {
           this.dustParticles.push({
@@ -12745,7 +12452,7 @@ Object.assign(GameScene.prototype, {
 
     // ── Sky tint per window — picked by hour, crossfaded smoothly ─
     // Each window's target color + alpha (overlay sits in front of base sky)
-    const target = this.getSkyTintForHour(gameState.gameHour);
+    const target = this._paintedTown ? { col: 0x000000, a: 0 } : this.getSkyTintForHour(gameState.gameHour);
     // Smoothly approach the target each frame
     const k = Math.min(1, delta / 800);
     this._skyTintAlpha += (target.a - this._skyTintAlpha) * k;
@@ -12876,6 +12583,7 @@ Object.assign(GameScene.prototype, {
   drawAtmosphere() {
     const w = this.cameras.main.width, h = this.cameras.main.height;
     const cx = w / 2, cy = h / 2;
+    if (this._paintedTown) { this.createPaintedSky(); this._drawVignette(cx, cy, w, h); return; }
 
     // Full-screen dusk sky gradient — bruised purple-blue at the very
     // top fading to warm ochre at the horizon. Covers the entire canvas
@@ -12924,6 +12632,9 @@ Object.assign(GameScene.prototype, {
         .setBlendMode(Phaser.BlendModes.ADD).setDepth(990);
     }
 
+    this._drawVignette(cx, cy, w, h);
+  },
+  _drawVignette(cx, cy, w, h) {
     // Light vignette — clear in the middle, corners ~20% darker. Fixed to
     // the window, because it is the frame and not the place. (The old one
     // stacked its dark rings in the centre and left the corners bright.)
@@ -13009,7 +12720,7 @@ Object.assign(GameScene.prototype, {
     }
     const iso = cartToIso(this.playerCartX, this.playerCartY);
     const targetX = iso.x + this.worldOffset.x - cam.width / 2;
-    const targetY = iso.y + this.worldOffset.y - cam.height / 2;
+    const targetY = iso.y + this.worldOffset.y - cam.height / 2 - this._liftPx(this.playerCartX, this.playerCartY) - (this._paintedTown ? 14 : 0);
     cam.scrollX += (targetX - cam.scrollX) * ease(0.08);
     cam.scrollY += (targetY - cam.scrollY) * ease(0.08);
   },
@@ -13118,10 +12829,12 @@ Object.assign(GameScene.prototype, {
     const cam = this.cameras.main;
     const iso = cartToIso(this.playerCartX, this.playerCartY);
     const wx = iso.x + this.worldOffset.x;
-    const wy = iso.y + this.worldOffset.y - 14;
+    const wy = iso.y + this.worldOffset.y - 14 - this._liftPx(this.playerCartX, this.playerCartY);
     const night = gameState.gameHour >= 20 || gameState.gameHour < 6;
-    const clearR = (night ? 4.0 : 5.0) * (TILE_W / 2); // WORLD px of full clarity
-    const maxA = night ? 0.78 : 0.62;
+    // The painted town carries its own darkness, so it needs far less of this
+    const soft = this._paintedTown;
+    const clearR = (soft ? 7.5 : night ? 4.0 : 5.0) * (TILE_W / 2); // WORLD px of full clarity
+    const maxA = soft ? 0.12 + 0.22 * this._nightMix : night ? 0.78 : 0.62;
     // One-time smooth radial gradient texture (no ring banding)
     if (!this.textures.exists('veil_grad')) {
       const size = 512;
@@ -13306,6 +13019,13 @@ Object.assign(GameScene.prototype, {
     const dx = doorIso.x + this.worldOffset.x;
     const dy = doorIso.y + this.worldOffset.y;
 
+    if (this._paintedTown) {                             // boards, bowl and door are in the picture
+      const top = this._cartToWorld(6.73, 9.62);
+      this._innSmoke = []; this._innSmokeNextPuff = 0;
+      this._innSmokeGfx = this.add.graphics().setDepth(700);
+      this._innChimneyX = top.x; this._innChimneyY = top.y - 3.76 * LIFT;
+      return;
+    }
     const g = this.add.graphics();
     // Depth-sorted with the world so players standing at the doorstep
     // render in front of the planks (a fixed depth painted over them)
@@ -13577,18 +13297,27 @@ Object.assign(GameScene.prototype, {
 // dialogue(scene) -> { lines, onClose }, hideAtNight }]` and the engine
 // does the rest — creation, breathing, schedules, prompts, talk.
 // Wyrdów's hand-built cast stays as it is; every town after learns this.
+const PLAIN_LOOK = { kind: 'man', skin: 0xc4a184, top: 0x4c5a66, bottom: 0x33302e, head: 0x3a3a40, trim: 0xb0a890 };
 Object.assign(GameScene.prototype, {
   createTownNpcs() {
     this._townNpcs = [];
     const defs = (this.town && this.town.npcs) || [];
     for (const def of defs) {
+      if (def.x === undefined) continue;          // lives a day of its own: createTownFolk
       const iso = cartToIso(def.x, def.y);
       const c = this.add.container(iso.x + this.worldOffset.x, iso.y + this.worldOffset.y);
+      const fig = def.figure && this.town.painted && this.hasPaint() ? this.makeFigure(def.figure) : null;
+      if (fig) {
+        c.add(fig.c); c._sortY = c.y; this.objectLayer.add(c);
+        this._townNpcs.push({ def, sprite: c, fig, frame: 0, frameTimer: 0 });
+        continue;
+      }
       const g = this.add.graphics();
       c.add(g);
       c._sortY = c.y;
       this.objectLayer.add(c);
       const npc = { def, sprite: c, gfx: g, frame: 0, frameTimer: 0 };
+      if (!def.draw) def.draw = (scene, gg, f) => scene.drawVillagerFrame(gg, PLAIN_LOOK, { step: null, breath: f, act: 'stand', frame: 0 });
       def.draw(this, g, 0);
       this._townNpcs.push(npc);
     }
@@ -13598,12 +13327,20 @@ Object.assign(GameScene.prototype, {
     if (!this._townNpcs) return;
     const night = gameState.gameHour >= 20 || gameState.gameHour < 6;
     for (const npc of this._townNpcs) {
+      if (npc.folk) continue;                      // walks by himself
       // Schedules — def.when(scene) overrides the simple hideAtNight rule
       // (interior casts use it: Cyla tends the inn at night, Pin files by day)
       const wantVisible = npc.def.when ? !!npc.def.when(this)
         : (npc.def.hideAtNight ? !night : true);
       if (npc.sprite.visible !== wantVisible) npc.sprite.setVisible(wantVisible);
       if (!npc.sprite.visible) continue;
+      if (npc.fig) {                               // painted, at work, looks up when you come near
+        const px = this.playerCartX - npc.def.x, py = this.playerCartY - npc.def.y, near = Math.hypot(px, py) < 2.4;
+        this.poseFigure(npc.fig, near ? this._dir8(px, py) : (npc.def.faces || 1),
+          near || !npc.def.act ? Math.floor(time / 1400) % 2 : FIG.act + Math.floor(time / 330) % 4);
+        this._lightFigure(npc.fig, npc.def.x, npc.def.y);
+        continue;
+      }
       // Breathing frames
       const frames = npc.def.frames || 2;
       npc.frameTimer += delta;
@@ -13619,20 +13356,30 @@ Object.assign(GameScene.prototype, {
   // NPC owned the prompt this frame.
   tryTownNpcInteraction() {
     if (!this._townNpcs) return false;
-    for (const npc of this._townNpcs) {
-      if (!npc.sprite.visible) continue;
-      const d = Math.hypot(this.playerCartX - npc.def.x, this.playerCartY - npc.def.y);
-      if (d > (npc.def.interactRadius || 1.7)) continue;
-      const iso = cartToIso(npc.def.x, npc.def.y);
+    // Two people may be standing together: the nearer one answers
+    const reach = this._townNpcs.filter((npc) => npc.sprite.visible).map((npc) => {
+      const at = npc.folk ? npc.folk.pos : npc.def;
+      return { npc, at, d: Math.hypot(this.playerCartX - at.x, this.playerCartY - at.y) };
+    }).filter((r) => r.d <= (r.npc.def.interactRadius || 1.7)).sort((a, b) => a.d - b.d);
+    // Something to look at that is closer than a person you already know
+    // comes first; nobody can stand in front of the quest
+    const thing = Math.min(99, ...((this.town && (this.town.examines || this.town.examine)) || [])
+      .filter((p) => !p.requires || p.requires())
+      .map((p) => ({ p, d: Math.hypot(this.playerCartX - p.x, this.playerCartY - p.y) }))
+      .filter((r) => r.d <= r.p.radius).map((r) => r.d));
+    const met = gameState.miedznoState.met || {};
+    for (const { npc, at, d } of reach) {
+      if (thing < d && met[npc.def.id]) continue;
+      const iso = cartToIso(at.x, at.y);
       this.interactPrompt.setText('[E] Talk to ' + npc.def.name);
       this.interactPrompt.setPosition(
         iso.x + this.worldOffset.x,
-        iso.y + this.worldOffset.y - 40
+        iso.y + this.worldOffset.y - (npc.fig || npc.folk ? 50 : 40)
       );
       this.interactPrompt.setVisible(true);
       if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
         this.interactPrompt.setVisible(false);
-        const branch = npc.def.dialogue(this);
+        const branch = (this.afterTheEye && this.afterTheEye(npc.def.id)) || npc.def.dialogue(this);
         this.openDialogue(npc.def.name, branch.lines, branch.onClose || null,
           branch.style || 'simple');
       }
@@ -13681,11 +13428,44 @@ Object.assign(GameScene.prototype, {
   // Ambient heartbeat while the hour lasts (Miedźno only, outdoors)
   updateHeartbeatAmbience(time) {
     if (!this.town || this.town.id !== 'miedzno' || !this.isKnockingHour()) return;
-    if (!this._lastHeartbeat) this._lastHeartbeat = 0;
-    if (time - this._lastHeartbeat > 2800) {
-      this._lastHeartbeat = time;
-      this.playKnockThump(false);
-    }
+    // The hill knocks. A breath later the town knocks back, at its doors.
+    if (this._knock) { this._round = null; return; }
+    const beats = [0, 620, 1500], r = this._round;
+    if (!r || time > r.t0 + 8200) { this._round = { t0: time + 300, hill: 0, town: 0 }; return; }
+    if (r.hill < 3 && time >= r.t0 + beats[r.hill]) { r.hill++; this.playKnockThump(false); }
+    if (r.town < 3 && time >= r.t0 + 3400 + beats[r.town]) { r.town++; this.playDoorKnocks(); }
+  },
+
+  // Knuckles on wood, near and far, never quite together
+  playDoorKnocks() {
+    const at = (this._folk || []).filter((a) => a.sprite.visible && a.state === 'idle' && a.day.stops[a.stop].act === 'knock');
+    at.forEach((a) => {
+      const d = Math.hypot(a.pos.x - this.playerCartX, a.pos.y - this.playerCartY);
+      const vol = 0.13 / (1 + d * d * 0.06);
+      if (vol < 0.006) return;
+      this._woodKnock(vol, 150 + a.id.length * 12, a.id.length * 9 % 40 / 1000, this._panFor(a.sprite.x));
+    });
+  },
+  _woodKnock(vol, pitch, after = 0, pan = 0) {
+    try {
+      if (!ambientAudio.ctx) ambientAudio.init();
+      const ctx = ambientAudio.ctx;
+      if (!ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime + after, g = ctx.createGain();
+      const out = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (out) { out.pan.value = Phaser.Math.Clamp(pan || 0, -0.8, 0.8); g.connect(out); out.connect(ctx.destination); }
+      else g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(vol * (gameState.sfxVolume == null ? 1 : gameState.sfxVolume), now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.13);
+      [[pitch, 'triangle'], [pitch * 2.7, 'sine']].forEach(([f, type]) => {
+        const o = ctx.createOscillator();
+        o.type = type;
+        o.frequency.setValueAtTime(f * 1.25, now);
+        o.frequency.exponentialRampToValueAtTime(f, now + 0.03);
+        o.connect(g); o.start(now); o.stop(now + 0.15);
+      });
+    } catch (e) {}
   },
 
   // Interaction-chain hook: returns true while a knock post (or an
@@ -13705,7 +13485,7 @@ Object.assign(GameScene.prototype, {
         : (done ? '[E] Knock again' : '[E] Answer the knocking');
       this.interactPrompt.setText(label);
       this.interactPrompt.setPosition(iso.x + this.worldOffset.x,
-        iso.y + this.worldOffset.y - 36);
+        iso.y + this.worldOffset.y - (this._paintedTown ? 50 : 36) - this._liftPx(post.x, post.y));
       this.interactPrompt.setVisible(true);
       if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
         this.interactPrompt.setVisible(false);
@@ -13742,7 +13522,7 @@ Object.assign(GameScene.prototype, {
   _updateKnockSession(time) {
     const k = this._knock;
     const iso = cartToIso(k.post.x, k.post.y);
-    const wx = iso.x + this.worldOffset.x, wy = iso.y + this.worldOffset.y - 10;
+    const wx = iso.x + this.worldOffset.x, wy = iso.y + this.worldOffset.y - 10 - this._liftPx(k.post.x, k.post.y);
     const g = this._knockGfx;
     g.clear();
 
@@ -13770,14 +13550,20 @@ Object.assign(GameScene.prototype, {
     }
 
     // ── answer phase ──
-    // Ghost rings pulse at the expected moments as visual guides
-    for (let i = 0; i < k.pattern.length; i++) {
-      const at = k.t0 + 400 + k.pattern[i];
-      const dt = Math.abs(time - at);
-      if (dt < 380) {
-        g.lineStyle(1, 0xc8e8d8, 0.35 * (1 - dt / 380));
-        g.strokeCircle(wx, wy, 16);
+    // The rhythm begins with the player's own first knock, whenever that
+    // is. Nobody has to guess the moment; only the spacing matters.
+    const first = k.taps.length ? k.taps[0] : null;
+    if (first !== null) {
+      for (let i = 1; i < k.pattern.length; i++) {      // where the rest would fall
+        const dt = Math.abs(time - (first + k.pattern[i] - k.pattern[0]));
+        if (dt < 380) {
+          g.lineStyle(1, 0xc8e8d8, 0.35 * (1 - dt / 380));
+          g.strokeCircle(wx, wy, 16);
+        }
       }
+    } else {                                            // the hill is waiting
+      g.lineStyle(1, 0xc8e8d8, 0.16 + 0.10 * Math.sin(time * 0.006));
+      g.strokeCircle(wx, wy, 14);
     }
     // Player taps
     if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
@@ -13793,11 +13579,10 @@ Object.assign(GameScene.prototype, {
         g.strokeCircle(wx, wy, 10 + age * 0.04);
       }
     }
-    // Evaluate when all taps are in, or on timeout
-    const lastExpected = k.t0 + 400 + k.pattern[k.pattern.length - 1];
-    if (k.taps.length >= k.pattern.length || time > lastExpected + 1600) {
-      this._resolveKnockSession(time);
-    }
+    // Judge when all knocks are in, or when the player has plainly stopped
+    const tooLong = first === null ? time > k.t0 + 12000
+      : time > first + k.pattern[k.pattern.length - 1] - k.pattern[0] + 1600;
+    if (k.taps.length >= k.pattern.length || tooLong) this._resolveKnockSession(time);
   },
 
   _resolveKnockSession(time) {
@@ -13807,13 +13592,14 @@ Object.assign(GameScene.prototype, {
     try { music.restoreAll && music.restoreAll('__knock__', 1500); } catch (e) {}
 
     const ok = k.taps.length === k.pattern.length && k.pattern.every((p, i) =>
-      Math.abs((k.taps[i] - k.t0 - 400) - p) <= 380);
+      Math.abs((k.taps[i] - k.taps[0]) - (p - k.pattern[0])) <= 380);
 
     const iso = cartToIso(k.post.x, k.post.y);
-    const wx = iso.x + this.worldOffset.x, wy = iso.y + this.worldOffset.y - 10;
+    const wx = iso.x + this.worldOffset.x, wy = iso.y + this.worldOffset.y - 10 - this._liftPx(k.post.x, k.post.y);
 
     if (!ok) {
-      this.showItemNotification('The rhythm scatters. The hill waits. Listen first.');
+      this.showItemNotification(k.taps.length ? 'The rhythm scatters. The hill waits. Listen first.'
+        : 'You did not answer. The hill does not mind. It will knock again.');
       return;
     }
     // Answered: the post flares verdigris, and something very large
@@ -13875,12 +13661,12 @@ const nightFrom = (goesIn, comesOut) => (h) => h >= goesIn || h < comesOut;
 const FOLK_DAYS = {
   // Slow and heavy. Never more than three tiles from her own door.
   baba: {
-    pace: 0.72, stepsPerTile: 2.7, door: { x: 17.0, y: 11.2 },
+    pace: 0.72, stepsPerTile: 2.7, door: { x: 17.4, y: 11.2 },
     inside: nightFrom(20, 6),
     stops: [
       { x: 16.5, y: 11.2, secs: [45, 70], act: 'stand' },
-      { x: 18.7, y: 12.7, secs: [11, 16], act: 'stoop' },            // herbs by the ditch
-      { x: 17.5, y: 11.42, secs: [24, 36], act: 'sit' },             // her bench
+      { x: 18.9, y: 12.75, secs: [11, 16], act: 'stoop', look: { x: 19.1, y: 13.6 } }, // her herb bed
+      { x: 18.36, y: 10.35, secs: [24, 36], act: 'sit', look: { x: 21, y: 10.35 } },   // her bench
       { x: 16.5, y: 11.2, secs: [40, 60], act: 'stand' },
       { x: 14.7, y: 12.5, secs: [12, 18], act: 'stand', look: { x: 12, y: 24 } }, // who is on the road?
     ],
@@ -13888,46 +13674,46 @@ const FOLK_DAYS = {
   // Quick from place to place, then completely still. Always within sight
   // of the idol: other parts of the game count on her being near it.
   zuzka: {
-    pace: 1.55, stepsPerTile: 2.4, hop: 2, door: { x: 16.9, y: 11.3 },
+    pace: 1.55, stepsPerTile: 2.4, hop: 2, door: { x: 17.4, y: 11.25 },
     inside: nightFrom(19.85, 6.25),
     stops: [
-      { x: 11.5, y: 10.2, secs: [26, 42], act: 'perch' },
+      { x: 12.75, y: 11.65, secs: [26, 42], act: 'perch' },
       { x: 13.3, y: 10.4, secs: [0.4, 1], act: 'stand' },
       { x: 13.2, y: 13.2, secs: [0.4, 1], act: 'stand' },
       { x: 10.0, y: 13.3, secs: [5, 8], act: 'stand', look: { x: 11.5, y: 11.5 } },
       { x: 8.7, y: 14.4, secs: [12, 18], act: 'crouch', look: { x: 7.4, y: 15.6 } }, // the chickens
       { x: 10.2, y: 10.6, secs: [0.4, 1], act: 'stand' },
-      { x: 11.5, y: 10.2, secs: [26, 42], act: 'perch' },
-      { x: 14.3, y: 14.5, secs: [8, 12], act: 'stand', look: { x: 15.5, y: 15.5 } }, // down the well
+      { x: 12.75, y: 11.65, secs: [26, 42], act: 'perch' },
+      { x: 12.75, y: 15.75, secs: [8, 12], act: 'stand', look: { x: 13.45, y: 16.45 } }, // down the well
     ],
   },
   // He mends. Twice a day he straightens his back and looks at the road,
   // which is to say at everybody's shoes.
   ezra: {
-    pace: 0.62, stepsPerTile: 3, door: { x: 6.05, y: 6.05 },
+    pace: 0.62, stepsPerTile: 3, door: { x: 5.8, y: 7.3 },
     inside: nightFrom(20.1, 6.1),
     stops: [
-      { x: 6.5, y: 6.5, secs: [80, 130], act: 'mend' },
-      { x: 8.9, y: 7.6, secs: [10, 15], act: 'stand', look: { x: 12, y: 9 } },
+      { x: 7.3, y: 7.5, secs: [80, 130], act: 'mend' },
+      { x: 9.2, y: 8.2, secs: [10, 15], act: 'stand', look: { x: 12, y: 9 } },
     ],
   },
   // Sorting, then out for more, then sorting. At dawn and dusk she is not
   // herself and does not move at all (see updateMarta).
   marta: {
-    pace: 0.85, stepsPerTile: 2.7, door: { x: 3.9, y: 13.2 },
+    pace: 0.85, stepsPerTile: 2.7, door: { x: 5.25, y: 17.25 },
     inside: nightFrom(20.05, 5.8),
     atHome: (h) => h < 7 || h >= 18.7,
     stops: [
-      { x: 4.2, y: 13.5, secs: [40, 60], act: 'sort' },
-      { x: 2.6, y: 15.4, secs: [10, 14], act: 'stoop' },
+      { x: 6.2, y: 13.5, secs: [40, 60], act: 'sort' },
+      { x: 1.9, y: 16.0, secs: [10, 14], act: 'stoop' },
       { x: 3.0, y: 17.4, secs: [9, 13], act: 'stoop' },
-      { x: 4.2, y: 13.5, secs: [40, 60], act: 'sort' },
-      { x: 7.0, y: 13.7, secs: [9, 13], act: 'stoop' },
+      { x: 6.2, y: 13.5, secs: [40, 60], act: 'sort' },
+      { x: 8.7, y: 14.2, secs: [9, 13], act: 'stoop' },
     ],
   },
   // Sweeps before the shuttered inn, then fetches water
   sweeper: {
-    pace: 0.95, stepsPerTile: 2.7, door: { x: 8.3, y: 10.6 }, carry: 'broom',
+    pace: 0.95, stepsPerTile: 2.7, door: { x: 5.8, y: 7.3 }, carry: 'broom',
     inside: nightFrom(19.7, 6.05),
     look: { kind: 'woman', skin: 0xc8a888, top: 0x6a4030, bottom: 0x3a2a34, head: 0x9a8a5a, trim: 0xc8b88c },
     stops: [
@@ -13935,13 +13721,13 @@ const FOLK_DAYS = {
       { x: 8.5, y: 11.0, secs: [14, 20], act: 'sweep' },
       { x: 7.1, y: 11.6, secs: [14, 20], act: 'sweep' },
       { x: 8.0, y: 11.7, secs: [6, 9], act: 'stand', carry: 'bucket' },
-      { x: 14.6, y: 15.4, secs: [7, 9], act: 'draw', carry: 'bucketFull', look: { x: 15.5, y: 15.5 } },
+      { x: 12.7, y: 16.5, secs: [7, 9], act: 'draw', carry: 'bucketFull', look: { x: 13.45, y: 16.5 } },
       { x: 8.0, y: 11.7, secs: [4, 6], act: 'setdown', carry: 'broom' },
     ],
   },
   // Carries from the smith to the healer, walks back light
   carrier: {
-    pace: 0.88, stepsPerTile: 2.7, door: { x: 17.4, y: 17.3 }, carry: null,
+    pace: 0.88, stepsPerTile: 2.7, door: { x: 17.1, y: 17.3 }, carry: null,
     inside: nightFrom(20.2, 6.4),
     look: { kind: 'man', skin: 0xc09078, top: 0x8a5028, bottom: 0x2a1c10, head: 0x6a4828, trim: 0xd0c09a },
     stops: [
@@ -13950,12 +13736,12 @@ const FOLK_DAYS = {
       { x: 5.2, y: 17.7, secs: [4, 6], act: 'setdown', carry: null },
       { x: 5.9, y: 18.3, secs: [9, 14], act: 'stretch' },
       { x: 9.3, y: 12.6, secs: [12, 18], act: 'stand', look: { x: 8, y: 11 } },
-      { x: 13.4, y: 16.4, secs: [6, 9], act: 'stand', look: { x: 15.5, y: 15.5 } },
+      { x: 14.6, y: 16.9, secs: [6, 9], act: 'stand', look: { x: 13.45, y: 16.45 } },
     ],
   },
   // Sleeps through the day. Comes out to his stone when the stars do.
   skywatcher: {
-    pace: 0.6, stepsPerTile: 3, door: { x: 17.0, y: 17.4 },
+    pace: 0.6, stepsPerTile: 3, door: { x: 17.1, y: 17.35 },
     inside: (h) => h >= 5.5 && h < 19.2,
     look: { kind: 'man', skin: 0xb89878, top: 0x3a4a28, bottom: 0x2a2014, head: null, trim: 0xa89870 },
     stops: [
@@ -14009,6 +13795,7 @@ Object.assign(GameScene.prototype, {
     });
     // the sky-watcher's stone waits for him all day
     const st = this._cartToWorld(14.2, 18.3), stone = this.add.graphics();
+    stone.setVisible(!this._paintedTown);
     stone.fillStyle(0x000000, 0.25); stone.fillEllipse(st.x, st.y + 5, 18, 6);
     stone.fillStyle(0x4c4a52, 1); stone.fillRect(st.x - 7, st.y - 1, 14, 6);
     stone.fillStyle(0x66646e, 1); stone.fillRect(st.x - 6, st.y - 2, 12, 2);
@@ -14029,6 +13816,9 @@ Object.assign(GameScene.prototype, {
     } else {
       const home = a.day.atHome && a.day.atHome(h);
       a.stop = (a.free() && !home) ? Math.floor(h * 2.3 + a.id.length) % a.day.stops.length : 0;
+      const held = a.day.holdAt ? a.day.holdAt(h) : -1;
+      if (held >= 0) a.stop = held;
+      else while (a.day.stops[a.stop].special) a.stop = (a.stop + 1) % a.day.stops.length;
       const s = a.day.stops[a.stop];
       // what they would be carrying by now
       a.carry = a.day.carry || null;
@@ -14079,6 +13869,7 @@ Object.assign(GameScene.prototype, {
   _turnFolk(a, dx, dy) {
     const sx = dx - dy, sy = dx + dy;
     if (Math.abs(sx) + Math.abs(sy) < 0.01) return;
+    a.dir = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) & 7;     // painted figures face eight ways
     a.face.back = sy < -0.12 * Math.hypot(sx, sy);
     if (Math.abs(sx) > 0.15 * Math.hypot(sx, sy)) a.face.flip = sx < 0 ? -1 : 1;
   },
@@ -14087,7 +13878,8 @@ Object.assign(GameScene.prototype, {
     if (!this._folk) return;
     if (this._paused || this._pauseLayer) return;
     const dt = Math.min(delta, 100), h = gameState.gameHour;
-    const still = this._poludnicaHush || (isTimeWindow('noon') && !this._brelHush);
+    // The noon silence is Wyrdów's custom. Miedźno keeps the evening knock.
+    const still = this.town.id === 'wyrdow' && (this._poludnicaHush || (isTimeWindow('noon') && !this._brelHush));
     let moved = false;
     for (const a of this._folk) {
       if (a.state === 'gone') continue;
@@ -14108,22 +13900,25 @@ Object.assign(GameScene.prototype, {
       if (wantIn && a.state !== 'inside' && !a.goingIn && !talking) {
         a.goingIn = true; a.path = this._findPath(a.pos, a.day.door); a.state = 'walk';
       } else if (!wantIn && a.state === 'inside' && !this._brelHush) {
-        a.pos = { ...a.day.door }; a.stop = 0; a.state = 'walk'; a.goingIn = false;
+        a.pos = { ...a.day.door }; a.state = 'walk'; a.goingIn = false;
+        a.stop = Math.max(0, a.day.holdAt ? a.day.holdAt(h) : 0);
         a.carry = a.day.carry || null;
-        a.path = this._findPath(a.pos, a.day.stops[0]);
+        a.path = this._findPath(a.pos, a.day.stops[a.stop]);
         a.sprite.setVisible(true).setAlpha(0);
         this.tweens.add({ targets: a.sprite, alpha: 1, duration: 500 });
       }
       if (a.state === 'inside') continue;
 
       const free = a.free(), sHome = a.day.atHome && a.day.atHome(h);
+      // a place they must be at this hour, if any
+      const held = a.day.holdAt ? a.day.holdAt(h) : -1;
       let hold = talking;
 
       // ── Noticing the player ──
       let shy = false;
       if (!a.order && !this._cutsceneActive) {
         if (a.crowd) {
-          const friend = gameState.questComplete;
+          const friend = this.town.id === 'wyrdow' ? gameState.questComplete : gameState.miedznoState.eyeOpened;
           if (near < 2.4) {
             if (!friend) shy = true;
             else if (time > a.seen) { a.nod = 900; a.seen = time + 25000; }
@@ -14155,14 +13950,14 @@ Object.assign(GameScene.prototype, {
         if (stop && a.v === 0 && (talking || a.nod > 0 || !a.crowd) && near < 3.2) this._turnFolk(a, px, py);
       } else if (!a.order) {
         const s = a.day.stops[a.stop];
-        const keep = !free || sHome;
-        if (keep && a.stop !== 0 && !hold) {
-          a.stop = 0; a.path = this._findPath(a.pos, a.day.stops[0]); a.state = 'walk';
-        } else if (!keep && !hold) {
+        const keep = held >= 0 ? held : (!free || sHome ? 0 : -1);
+        if (keep >= 0 && a.stop !== keep && !hold) {
+          a.stop = keep; a.path = this._findPath(a.pos, a.day.stops[keep]); a.state = 'walk';
+        } else if (keep < 0 && !hold) {
           a.left -= dt;
           if (a.left <= 0) {
             if ('carry' in s) a.carry = s.carry;
-            a.stop = (a.stop + 1) % a.day.stops.length;
+            do a.stop = (a.stop + 1) % a.day.stops.length; while (a.day.stops[a.stop].special);
             a.path = this._findPath(a.pos, a.day.stops[a.stop]); a.state = 'walk';
           }
         }
@@ -14171,7 +13966,7 @@ Object.assign(GameScene.prototype, {
           if (shy) this._turnFolk(a, -px, -py);                         // eyes elsewhere
           else if (hold || (!a.crowd && near < 3)) this._turnFolk(a, px, py);
           else if (s.look) this._turnFolk(a, s.look.x - a.pos.x, s.look.y - a.pos.y);
-          else a.face.back = false;
+          else { a.face.back = false; a.dir = 1; }
         }
       } else if (near < 6 && !this._cutsceneActive) this._turnFolk(a, px, py);
 
@@ -14219,6 +14014,11 @@ Object.assign(GameScene.prototype, {
   // Decide the pose; redraw only when it differs from the one on screen
   _drawFolk(a, time, { shy = false, bow = false, still = false, hold = false, near = 99 } = {}) {
     const walking = a.state === 'walk' && a.v > 0.05;
+    if (a.fig) {
+      if (this.town.id === 'wyrdow') this._poseVillager(a, time, walking, { shy, hold, still });
+      else this._poseFolk(a, time, walking, { shy, hold, near });
+      return;
+    }
     const act = (a.state === 'idle' && !a.order) ? a.day.stops[a.stop].act : 'stand';
     const p = {
       step: walking ? Math.floor(a.steps * 2) % 4 : null,
@@ -14240,7 +14040,7 @@ Object.assign(GameScene.prototype, {
       p.up = !walking && p.act === 'mend' && !still && (hold || near < 2.6);
       p.light = p.act === 'mend' && !p.up && !still && slot % 40 > 33;
       p.away = a.stop !== 0 || walking || a.goingIn;               // not on his stool
-      p.boots = a.goingIn || (a.state === 'walk' && a.pos.y < 6.5 && a.stop === 0);
+      p.boots = a.goingIn || (a.state === 'walk' && a.pos.y < 7.4 && a.stop === 0);
       if (this.ezraBootsGfx) this.ezraBootsGfx.setVisible(!!(p.away && !p.boots));
     }
     if (a.id === 'marta') {
@@ -14391,6 +14191,1297 @@ Object.assign(GameScene.prototype, {
       px(-4, -31, 9, 3, 0x8a8478); px(-4, -31, 9, 1, 0xa8a294); px(-5, -29, 1, 4, 0x8a8478); px(5, -29, 1, 4, 0x8a8478);
       if (!face) px(-4, -29, 9, 6, 0x8a8478); else px(-3, -23, 7, 2, 0x9a9486);
     }
+  },
+});
+// ═══ THE PAINTED WORLD — GameScene prototype extension ═══
+// Both towns are painted, not drawn: every building, room, person and hen
+// comes from pictures in assets/act1 and assets/act2 (see tools/art for how
+// they are made). Each picture exists twice, by day and by night with the
+// lamps lit, and the game fades between the two as the hours pass.
+const PAINT_FILES = {
+  act1: ['wyrdow_day', 'wyrdow_night', 'wyrdow_objects_day', 'wyrdow_objects_night', 'folk_day', 'folk_night', 'faces', 'room_baba', 'room_baba_items'],
+  act2: ['miedzno_day', 'miedzno_night', 'miedzno_objects_day', 'miedzno_objects_night',
+    'miedzno_eye', 'people_day', 'people_night', 'room_lamphouse', 'room_lamphouse_items',
+    'room_ladder', 'room_ladder_items', 'room_office', 'room_office_items', 'portraits', 'road_day', 'road_night'],
+};
+function preloadPaint(scene) {
+  Object.entries(PAINT_FILES).forEach(([act, files]) => {
+    files.forEach((k) => { if (!scene.textures.exists(k)) scene.load.image(k, 'assets/' + act + '/' + k + '.png'); });
+    if (!scene.cache.json.exists(act)) scene.load.json(act, 'assets/' + act + '/' + act + '.json');
+  });
+}
+// One storey of the world in pixels: how far one unit of height lifts a body
+const LIFT = 39.2;
+// Compass of the drawn figures: eight ways to face, 0 = down-right on screen
+const FACING8 = { se: 1, sw: 3, nw: 5, ne: 7 };
+const FIG = { idle: 0, walk: 2, act: 10, knock: 14, more: 18, perDir: 22 };
+
+// Lamps that throw light on people and glow at night. z = height of the flame.
+const MIEDZNO_LAMPS = [
+  { x: 7.61, y: 10.75, z: 1.16, r: 2.6 }, { x: 11.86, y: 13.2, z: 1.16, r: 2.6 },
+  { x: 16.46, y: 13.9, z: 1.16, r: 2.6 }, { x: 15.46, y: 18.3, z: 1.16, r: 2.6 },
+  { x: 7.36, y: 14.4, z: 1.16, r: 2.6 },
+  { x: 6, y: 9, z: 2.66, r: 3.6, big: 1.5 }, { x: 6.2, y: 10.4, z: 1.0, r: 2.6, big: 1.2, flat: true },
+  { x: 9.2, y: 10.12, z: 1.0, r: 2.2 }, { x: 10.0, y: 10.12, z: 1.0, r: 2.2 },
+  { x: 18.74, y: 16.05, z: 1.12, r: 2.0 },
+  { x: 10, y: 17.0, z: 0.66, r: 2.8, fire: true }, { x: 7.1, y: 22.1, z: 0.8, r: 2.6, fire: true },
+  { x: 16.3, y: 4.16, z: 3.85, r: 1.8, up: true }, { x: 19.75, y: 4.55, z: 3.62, r: 1.5, up: true },
+  { x: 17.29, y: 9.42, z: 0.55, r: 1.6 }, { x: 15.06, y: 2.0, z: 7.35, r: 1.6, up: true },
+];
+// Chimneys, and the one smoke in town nobody finds beautiful
+const MIEDZNO_SMOKE = [
+  { x: 9.62, y: 15.42, z: 2.95 }, { x: 8.55, y: 8.7, z: 4.25 }, { x: 17.45, y: 20.62, z: 2.75 },
+  { x: 1.45, y: 14.62, z: 2.75 }, { x: 2.5, y: 18.62, z: 2.75 }, { x: 19.5, y: 17.62, z: 2.75 },
+  { x: 7.1, y: 22.1, z: 1.0, foul: true },
+];
+const MIEDZNO_STREAM = [[18.35, 9.3], [18.5, 10.9], [19.5, 11.7], [21.3, 12.9], [22.1, 15.2],
+  [21.9, 18.2], [20.9, 20.6], [20.5, 23]];
+// Pines that stand in front of the player, so they cannot be in the backdrop
+const MIEDZNO_PINES = [[23.5, 12.5, 1], [23.4, 15.5, 3], [23.5, 18.5, 2], [22.5, 20.5, 1], [23.5, 22.5, 3],
+  [18.6, 23.5, 2], [22.4, 23.5, 1], [14.5, 23.5, 2], [0.5, 22.5, 3], [0.5, 12.8, 2],
+  [12.5, 6.5, 2], [10.4, 5.5, 1], [2.5, 6.5, 3], [1.4, 4.5, 1], [11.5, 3.6, 3], [3.6, 3.5, 2], [7.5, 3.4, 1]];
+
+
+// ── Wyrdów: lamps, smoke, and where the repeated things stand ──────────
+const WYRDOW_LAMPS = [
+  { x: 12.55, y: 10.45, z: 0.95, r: 3.6, fire: true, big: 1.25 }, { x: 10.45, y: 12.55, z: 0.95, r: 3.6, fire: true, big: 1.25 },
+  { x: 7.9, y: 7.1, z: 1.12, r: 1.9 }, { x: 16.95, y: 8.08, z: 1.02, r: 1.9 }, { x: 17.45, y: 17.1, z: 1.0, r: 1.9 },
+  { x: 18.2, y: 16.9, z: 0.5, r: 2.8, fire: true }, { x: 7.25, y: 7.1, z: 0.9, r: 1.9, dim: true },
+  { x: 16.55, y: 11.1, z: 0.76, r: 2.0, dim: true }, { x: 4.55, y: 17.1, z: 0.74, r: 1.7, dim: true },
+  ...[[2, 12], [12, 2], [21, 12], [12, 21]].map(([x, y]) => ({ x: x + 0.05, y: y + 0.05, z: 1.2, r: 0, tint: 0x7fb0ff, always: 0.75 })),
+];
+const WYRDOW_SMOKE = [
+  { x: 5.73, y: 5.7, z: 3.25 }, { x: 16.7, y: 5.8, z: 3.35 }, { x: 18.13, y: 15.62, z: 3.65, foul: true }, { x: 16.38, y: 9.66, z: 3.25 },
+];
+const WYRDOW_PLACES = [
+  ['SHRINE', 2, 12], ['SHRINE', 12, 2], ['SHRINE', 21, 12], ['SHRINE', 12, 21],
+  ['SIGN', 1, 11.5], ['SIGN', 22, 11.5], ['SIGN', 11.5, 1], ['SIGN', 11.5, 22], ['SIGN', 21, 1],
+  ['HAY', 8.6, 19.8], ['HAY', 20.5, 8.4], ['HAY', 8.5, 3.2],
+  ['FENX', 2.7, 7.1], ['FENX', 3.7, 7.1], ['FENY', 2.6, 5.05], ['FENY', 2.6, 6.05],
+  ['FENX', 18.6, 14.42], ['FENX', 19.55, 14.42], ['FENY', 20.55, 12.95], ['FENX', 8.5, 6.42],
+  ['DEAD1', 20.6, 2.5], ['DEAD2', 1.2, 3.1], ['DEAD1', 2, 20.2], ['DEAD2', 22.2, 19.2], ['DEAD1', 0.4, 9.4],
+  ['BIRCH1', 9.4, 1.5], ['BIRCH3', 14.9, 1.3], ['BIRCH2', 1.3, 7.7], ['BIRCH3', 2.4, 21.9], ['BIRCH2', 22.9, 22.3],
+  ['BIRCH3', 24.4, 10.2], ['PINE2', 25.6, 13.5], ['BIRCH1', 24.1, 16.2], ['PINE1', 24.5, 18.4], ['BIRCH2', 24.9, 20.4], ['PINE2', 25.6, 6.4],
+];
+
+// Everything a painted town needs. dusk: from which hour to which night falls.
+const PAINTED = {
+  miedzno: { art: 'act2', sheet: 'miedzno', people: 'people', lamps: MIEDZNO_LAMPS, smoke: MIEDZNO_SMOKE,
+    places: MIEDZNO_PINES.map(([x, y, v]) => ['TREE' + v, x, y]), dusk: [17.2, 20],
+    mist: { day: [38, 52, 56], night: [10, 17, 25], tint: [0x9fb4b4, 0x4a6a78] },
+    mistAt: [[2, 25.2], [9, 26], [17, 25.8], [24.6, 21], [25.6, 13], [-1.6, 20], [-2.2, 8], [6, -1], [13, -1.4], [21, 9.6]] },
+  wyrdow: { art: 'act1', sheet: 'wyrdow', people: 'folk', lamps: WYRDOW_LAMPS, smoke: WYRDOW_SMOKE,
+    places: WYRDOW_PLACES, dusk: [17.8, 20.4],
+    mist: { day: [58, 42, 46], night: [15, 16, 29], tint: [0xb89c8c, 0x5a5c86] },
+    mistAt: [[3, 24.6], [8, 25.4], [15, 25.2], [20, 25], [25, 19], [25.8, 11], [-1.8, 18], [-2.4, 9], [5, -1.4], [16, -1.6], [24, 1], [5.5, 22.8]] },
+};
+
+Object.assign(GameScene.prototype, {
+  // Which set of pictures this place uses, and whether it has arrived
+  _paintKey() { return (this.town && this.town.paintedFrom) || 'act2'; },
+  hasPaint() {
+    const k = this._paintKey();
+    return PAINT_FILES[k].slice(0, 6).every((f) => this.textures.exists(f)) && this.cache.json.exists(k);
+  },
+
+  // Pixel pictures stay sharp at any zoom if they are first enlarged with
+  // hard edges and then shown at half size
+  _crispArt(key) {
+    const out = key + '_x2';
+    if (this.textures.exists(out)) return { key: out, k: 2 };
+    const src = this.textures.get(key).getSourceImage();
+    const gl = this.renderer && this.renderer.gl;
+    const max = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 8192;
+    if (src.width * 2 > max || src.height * 2 > max) return { key, k: 1 };
+    const cnv = this.textures.createCanvas(out, src.width * 2, src.height * 2);
+    const ctx = cnv.getContext();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(src, 0, 0, src.width * 2, src.height * 2);
+    cnv.refresh();
+    return { key: out, k: 2 };
+  },
+  // A picture, or one piece of a sheet: rect = { ax, ay, w, h }
+  _artImage(key, x, y, name, rect) {
+    const { key: tex, k } = this._crispArt(key);
+    if (name) {
+      const t = this.textures.get(tex);
+      if (!t.has(name)) t.add(name, 0, rect.ax * k, rect.ay * k, rect.w * k, rect.h * k);
+    }
+    return this.add.image(x, y, tex, name || undefined).setOrigin(0, 0).setScale(1 / k);
+  },
+
+  // ── A TOWN ─────────────────────────────────────────────────────────
+  paintTown() {
+    const T = PAINTED[this.town.painted], art = this.cache.json.get(T.art), off = this.worldOffset;
+    this._look = T;
+    // The other town's enlarged pictures can go: they are made again when needed
+    Object.keys(PAINT_FILES).filter((k) => k !== T.art).forEach((k) => PAINT_FILES[k].forEach((f) => {
+      if (this.textures.exists(f + '_x2')) this.textures.remove(f + '_x2');
+    }));
+    this._pairs = [];                           // [day, night] pictures
+    this._props = [];                           // things you can walk behind
+    this._flames = []; this._actors = []; this._eyeFrames = null;
+    const pair = (layer, name, rect, x, y, sheet) => {
+      const d = this._artImage(sheet + '_day', x, y, name, rect);
+      const n = this._artImage(sheet + '_night', x, y, name, rect);
+      layer.add([d, n]);
+      this._pairs.push([d, n]);
+    };
+    pair(this.groundLayer, null, null, art.base.x + off.x, art.base.y + off.y, T.sheet);
+    if (art.eye) this._layEye(art.eye, off);
+
+    const shade = this.add.graphics();
+    this.groundLayer.add(shade);
+    const place = this._placeProp = (name, rect, x, y, sortY) => {
+      const c = this.add.container(x, y);
+      pair(c, name, rect, 0, 0, T.sheet + '_objects');
+      c._sortY = sortY;
+      this.objectLayer.add(c);
+      // (the idol is thin enough to look past)
+      this._props.push({ c, name, rect, sortY, fade: 1, tall: rect.h > 70 && name !== 'IDOL' });
+      return c;
+    };
+    const often = new Set(T.places.map((p) => p[0]).concat(['KNOT0', 'KNOT1']));
+    Object.entries(art.objects).forEach(([name, r]) => {
+      if (!often.has(name) && r.s) place(name, r, r.x + off.x, r.y + off.y, r.s + off.y);
+    });
+    T.places.forEach(([name, x, y]) => {
+      const r = art.objects[name], w = this._cartToWorld(x, y);
+      if (/TREE|BIRCH|PINE/.test(name)) {
+        shade.fillStyle(0x05090c, 0.34); shade.fillEllipse(w.x + 5, w.y - 1, 44, 20);
+        shade.fillStyle(0x05090c, 0.30); shade.fillEllipse(w.x + 2, w.y, 26, 11);
+      } else if (/HAY|DEAD/.test(name)) {
+        shade.fillStyle(0x05090c, 0.32); shade.fillEllipse(w.x + 5, w.y, 38, 16);
+      } else if (/SHRINE|SIGN/.test(name)) {
+        shade.fillStyle(0x05090c, 0.30); shade.fillEllipse(w.x + 3, w.y + 1, 24, 10);
+      }
+      place(name, r, r.x + w.x, r.y + w.y, w.y);
+    });
+
+    // Lamp halos, water glints, smoke
+    this._makeRadialTexture('lamp_grad', [
+      [0, 'rgba(255,214,140,0.55)'], [0.18, 'rgba(255,180,84,0.26)'],
+      [0.5, 'rgba(255,150,50,0.08)'], [1, 'rgba(255,140,40,0)'],
+    ]);
+    this._makeRadialTexture('cold_grad', [
+      [0, 'rgba(190,215,255,0.50)'], [0.25, 'rgba(120,165,255,0.20)'], [1, 'rgba(90,130,255,0)'],
+    ]);
+    this._halos = T.lamps.filter((l) => !l.dim).map((l) => {
+      const w = this._cartToWorld(l.x, l.y), big = (l.big || 1) * (l.fire ? 1.5 : 1);
+      const im = this.add.image(w.x, w.y - l.z * LIFT, l.tint ? 'cold_grad' : 'lamp_grad').setBlendMode(Phaser.BlendModes.ADD)
+        .setDisplaySize((l.tint ? 62 : 96) * big, (l.flat ? 60 : l.tint ? 62 : 84) * big).setDepth(992);
+      im._lamp = l; im._seed = Math.random() * 9;
+      return im;
+    });
+    this._waterGfx = this.add.graphics();
+    this.lightLayer.add(this._waterGfx);
+    this._glints = [];
+    this._smokeGfx = this.add.graphics().setDepth(991);
+    this._puffs = [];
+
+    // Mist along the rim of the world
+    this._makeRadialTexture('mist_grad', [
+      [0, 'rgba(255,255,255,0.40)'], [0.5, 'rgba(255,255,255,0.17)'], [1, 'rgba(255,255,255,0)'],
+    ]);
+    this._mist = T.mistAt.map(([x, y], i) => {
+      const w = this._cartToWorld(x, y);
+      const im = this.add.image(w.x, w.y, 'mist_grad').setDisplaySize(460 + (i % 3) * 120, 130 + (i % 4) * 26).setDepth(990);
+      im._home = w; im._seed = i * 1.7;
+      return im;
+    });
+    this._nightMix = -1;
+    this._lightTown(true);
+  },
+  paintMiedzno() {
+    this.paintTown();
+    if (gameState.miedznoState.eyeOpened) this.showEye('after');
+  },
+  // The Sleeper's face changes: frames 0 to 6 wake him, 7 and 8 are after
+  _layEye(E, off) {
+    const cell = (i) => ({ ax: (i % E.cols) * E.step_x, ay: Math.floor(i / E.cols) * E.step_y, w: E.w, h: E.h });
+    this._eyeFrames = [];
+    for (let i = 0; i < E.n; i++) {
+      const im = this._artImage('miedzno_eye', E.x + off.x, E.y + off.y, 'eye' + i, cell(i)).setVisible(false);
+      this.groundLayer.add(im);
+      this._eyeFrames.push(im);
+    }
+    this._eyeShown = -1;
+  },
+
+  // How much night there is, 0 to 1. A staged scene may set it itself.
+  _townNight() {
+    if (this._nightHeld != null) return this._nightHeld;
+    const h = gameState.gameHour, s = (t) => t * t * (3 - 2 * t);
+    const [from, to] = ((this.town && PAINTED[this.town.painted]) || PAINTED.miedzno).dusk;
+    if (h >= from && h < to) return s((h - from) / (to - from));
+    if (h >= 5.2 && h < 7.4) return 1 - s((h - 5.2) / 2.2);
+    return h >= to || h < 5.2 ? 1 : 0;
+  },
+  _lightTown(force) {
+    const n = this._townNight();
+    if (!force && Math.abs(n - this._nightMix) < 0.004) return;
+    this._nightMix = n;
+    this._pairs.forEach(([d, k]) => { d.setVisible(n < 0.996); k.setVisible(n > 0.004); k.setAlpha(n); });
+    if (this._eyeFrames && this._eyeShown === 'after') {
+      this._eyeFrames[8].setVisible(n < 0.996); this._eyeFrames[7].setVisible(n > 0.004).setAlpha(n);
+    }
+    const tint = this._look.mist.tint[n > 0.5 ? 1 : 0];
+    this._mist.forEach((m) => m.setTint(tint));
+    this._drawPaintedSky(n);
+  },
+  // Which face the hill shows: null, a waking frame 0 to 6, or 'after'
+  showEye(which) {
+    this._eyeShown = which;
+    this._eyeFrames.forEach((im, i) => im.setVisible(i === which).setAlpha(1));
+    if (which === 'after') { this._nightMix = -1; this._lightTown(true); }
+  },
+
+  updatePaintedTown(time, delta) {
+    if (!this._pairs || !this._pairs.length || !this._pairs[0][0].scene) return;
+    this._lightTown(false);
+    const n = this._nightMix, dt = Math.min(delta, 100);
+    // Halos breathe, fires burn by day as well
+    for (const h of this._halos) {
+      const on = h._lamp.always || (h._lamp.fire ? 0.28 + 0.72 * n : n);
+      const f = 0.86 + 0.09 * Math.sin(time * 0.005 + h._seed) + 0.05 * Math.sin(time * 0.017 + h._seed * 3);
+      h.setAlpha(on * f * (h._lamp.big ? 0.9 : 0.8)).setVisible(on > 0.02);
+    }
+    if (this._idolGlow && this._idolGlow.scene) this._idolGlow.setAlpha(0.34 + 0.56 * n + 0.05 * Math.sin(time * 0.0016));
+    for (const m of this._mist) {
+      m.x = m._home.x + Math.sin(time * 0.00007 + m._seed) * 90;
+      m.y = m._home.y + Math.sin(time * 0.00011 + m._seed * 2) * 8;
+      m.setAlpha(0.62 + 0.2 * Math.sin(time * 0.0002 + m._seed));
+    }
+    if (this.town.id === 'miedzno') this._updateWater(time, dt);
+    this._standAndListen();
+    this._updateFlames(time);
+    this._updateActors(time, dt);
+    this._updateChimneys(dt);
+    this._updateSeeThrough(time, dt);
+    if (this._folk) this._folk.forEach((a) => { if (a.fig && a.sprite.visible) this._lightFigure(a.fig, a.pos.x, a.pos.y); });
+    if (this._heroFig) this._lightFigure(this._heroFig, this.playerCartX, this.playerCartY);
+  },
+  // Whoever is spoken to stops walking and turns to the speaker
+  _standAndListen() {
+    if (!this.dialogueActive || this._cutsceneActive || !this._heroFig) { this._listening = false; return; }
+    if (this._listening) return;
+    this._listening = true;
+    this.isWalking = false;
+    const who = (this._folk || []).find((a) => a.name && a.name.test(this.dialogueSpeaker || ''));
+    if (who) this._heroDir = this._dir8(who.pos.x - this.playerCartX, who.pos.y - this.playerCartY);
+    this.drawPlayerFrame(0, this.playerFacing);
+  },
+  _updateWater(time, dt) {
+    const g = this._waterGfx;
+    while (this._glints.length < 26) {
+      const i = Math.floor(Math.random() * (MIEDZNO_STREAM.length - 1)), t = Math.random();
+      const a = MIEDZNO_STREAM[i], b = MIEDZNO_STREAM[i + 1];
+      const w = this._cartToWorld(a[0] + (b[0] - a[0]) * t + (Math.random() - 0.5) * 0.42,
+        a[1] + (b[1] - a[1]) * t + (Math.random() - 0.5) * 0.3);
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      this._glints.push({ x: Math.round(w.x), y: Math.round(w.y), len: 2 + Math.floor(Math.random() * 4),
+        vx: ((b[0] - a[0]) - (b[1] - a[1])) / d * 7, vy: ((b[0] - a[0]) + (b[1] - a[1])) / d * 3.5,
+        t: -Math.random() * 1.5, life: 1 + Math.random() * 1.2 });
+    }
+    g.clear();
+    this._glints = this._glints.filter((p) => {
+      p.t += dt / 1000;
+      if (p.t < 0) return true;
+      if (p.t > p.life) return false;
+      p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000;
+      const a = Math.sin(p.t / p.life * Math.PI);
+      g.fillStyle(0xbff0d8, 0.75 * a); g.fillRect(Math.round(p.x), Math.round(p.y), p.len, 1);
+      return true;
+    });
+  },
+  _updateChimneys(dt) {
+    const g = this._smokeGfx, wind = this._gustMul || 1;
+    this._puffT = (this._puffT || 0) - dt;
+    if (this._puffT <= 0) {
+      this._puffT = 230;
+      this._look.smoke.forEach((s) => {
+        if (Math.random() > (s.foul ? 0.8 : 0.42)) return;
+        const w = this._cartToWorld(s.x, s.y);
+        this._puffs.push({ x: w.x + (Math.random() - 0.5) * 3, y: w.y - s.z * LIFT, s: s.foul ? 3 : 2,
+          vx: 3 + Math.random() * 3, vy: -9 - Math.random() * 4, t: 0, life: s.foul ? 4.2 : 3.2, foul: s.foul });
+      });
+    }
+    g.clear();
+    const night = this._nightMix;
+    this._puffs = this._puffs.filter((p) => {
+      const s = dt / 1000;
+      p.t += s;
+      if (p.t > p.life) return false;
+      const k = p.t / p.life;
+      p.vx += 5 * s * wind; p.x += p.vx * s * wind; p.y += p.vy * s * (1 - k * 0.5);
+      const size = Math.round(p.s + k * (p.foul ? 10 : 7));
+      const a = Math.min(1, p.t * 3) * (1 - k) * (p.foul ? 0.42 : 0.30);
+      g.fillStyle(p.foul ? (night > 0.5 ? 0x3a3340 : 0x56505a) : (night > 0.5 ? 0x5b6f7c : 0xa9b4b0), a);
+      const x = Math.round(p.x), y = Math.round(p.y), q = Math.max(1, Math.round(size / 4));
+      g.fillRect(x - size / 2 + q, y - size / 2, size - q * 2, size);   // a square with its corners off
+      g.fillRect(x - size / 2, y - size / 2 + q, size, size - q * 2);
+      return true;
+    });
+  },
+  // Buildings the player walks behind turn glassy, so nobody gets lost
+  _updateSeeThrough(time, dt) {
+    const p = this.playerSprite;
+    if (!p) return;
+    this._seeT = (this._seeT || 0) - dt;
+    if (this._seeT <= 0) {
+      this._seeT = 90;
+      for (const o of this._props) {
+        o.hide = false;
+        if (o.sortY <= p._sortY || !o.tall) continue;
+        const { key, k } = this._crispArt(this._look.sheet + '_objects_day');
+        for (const [ox, oy] of [[0, -30], [0, -16], [-6, -22], [6, -22]]) {
+          const lx = p.x + ox - o.c.x, ly = p.y + oy - o.c.y;
+          if (lx < 0 || ly < 0 || lx >= o.rect.w || ly >= o.rect.h) continue;
+          if (this.textures.getPixelAlpha(Math.floor(lx * k), Math.floor(ly * k), key, o.name) > 0) { o.hide = true; break; }
+        }
+      }
+    }
+    for (const o of this._props) {
+      const want = o.hide ? (o.rect.w < 130 ? 0.62 : 0.42) : 1;   // a house more than a well
+      if (o.fade !== want) {
+        o.fade += Phaser.Math.Clamp(want - o.fade, -dt / 260, dt / 260);
+        o.c.setAlpha(o.fade);
+      }
+    }
+  },
+
+  // The sky over Miedźno: the colour of the mist, darker overhead
+  _drawPaintedSky(n) {
+    if (!this._paintSky) return;
+    const cam = this.cameras.main, w = cam.width, h = cam.height, g = this._paintSky, bands = 36;
+    const M = (PAINTED[this.town.painted] || PAINTED.miedzno).mist;
+    g.clear();
+    for (let i = 0; i < bands; i++) {
+      const t = Math.min(1, i / (bands * 0.55)), c = [0, 1, 2].map((j) => {
+        const low = M.day[j] + (M.night[j] - M.day[j]) * n;
+        return Math.round(low * (0.52 + 0.48 * t));
+      });
+      g.fillStyle((c[0] << 16) | (c[1] << 8) | c[2], 1);
+      g.fillRect(0, Math.floor(i * h / bands), w, Math.ceil(h / bands) + 1);
+    }
+    if (this._paintStars) this._paintStars.setAlpha(n);
+  },
+  createPaintedSky() {
+    const cam = this.cameras.main, w = cam.width, h = cam.height;
+    this._paintSky = this.add.graphics().setScrollFactor(0).setDepth(-10);
+    this._paintStars = this.add.graphics().setScrollFactor(0).setDepth(-9);
+    for (let i = 0; i < 90; i++) {
+      const x = Math.floor(Math.random() * w), y = Math.floor(Math.random() * Math.random() * h * 0.7), b = Math.random();
+      this._paintStars.fillStyle(b > 0.85 ? 0xdff2ea : 0x9fb8b8, 0.35 + b * 0.5);
+      this._paintStars.fillRect(x, y, b > 0.93 ? 2 : 1, b > 0.93 ? 2 : 1);
+    }
+    this._drawPaintedSky(this._townNight());
+  },
+
+  // ── ROOMS ──────────────────────────────────────────────────────────
+  paintRoom() {
+    const art = this.cache.json.get(this._paintKey()), room = this.town.painted, R = art['room_' + room], off = this.worldOffset;
+    this.groundLayer.add(this._artImage('room_' + room, R.x + off.x, R.y + off.y));
+    Object.entries(R.items).forEach(([name, r]) => {
+      const im = this._artImage('room_' + room + '_items', r.x + off.x, r.y + off.y, name, r);
+      im._sortY = r.s + off.y;
+      this.objectLayer.add(im);
+    });
+    this._makeRadialTexture('lamp_grad', [
+      [0, 'rgba(255,214,140,0.55)'], [0.18, 'rgba(255,180,84,0.26)'],
+      [0.5, 'rgba(255,150,50,0.08)'], [1, 'rgba(255,140,40,0)'],
+    ]);
+    this._halos = (this.town.glows || []).map((l) => {
+      const w = this._cartToWorld(l.x, l.y);
+      const im = this.add.image(w.x, w.y - l.z * LIFT, 'lamp_grad').setBlendMode(Phaser.BlendModes.ADD)
+        .setDisplaySize(l.size || 70, (l.size || 70) * 0.9).setDepth(992);
+      if (l.tint) im.setTint(l.tint);
+      im._lamp = l; im._seed = Math.random() * 9;
+      return im;
+    });
+  },
+  updateRoom(time) {
+    (this._halos || []).forEach((h) => h.setAlpha((h._lamp.a || 0.6)
+      * (0.84 + 0.10 * Math.sin(time * 0.005 + h._seed) + 0.06 * Math.sin(time * 0.019 + h._seed * 3))));
+  },
+
+  // ── PEOPLE ─────────────────────────────────────────────────────────
+  makeFigure(who) {
+    const act = this._paintKey ? this._paintKey() : 'act2', F = this.cache.json.get(act).people[who];
+    if (!F) return null;
+    const small = who === 'mendel' || who === 'zuzka';
+    const c = this.add.container(0, 0), sh = this.add.graphics();
+    sh.fillStyle(0x04070a, 0.34); sh.fillEllipse(1, 1, small ? 16 : 21, 8);
+    sh.fillStyle(0x04070a, 0.22); sh.fillEllipse(3, 0, small ? 22 : 29, 11);
+    c.add(sh);
+    const pics = (act === 'act1' ? ['folk_day', 'folk_night'] : ['people_day', 'people_night']).map((sheet) => {
+      const { key, k } = this._crispArt(sheet), t = this.textures.get(key);
+      F.forEach((r, i) => {
+        if (!r || t.has(who + i)) return;
+        const f = t.add(who + i, 0, r[0] * k, r[1] * k, r[2] * k, r[3] * k);
+        f.customPivot = true; f.pivotX = -r[4] / r[2]; f.pivotY = -r[5] / r[3];
+      });
+      const im = this.add.image(0, 0, key, who + FIG.perDir).setScale(1 / k);
+      c.add(im);
+      return im;
+    });
+    const fig = { c, sh, pics, who, frame: -1, light: -1 };
+    this.poseFigure(fig, 1, 0);
+    pics[1].setAlpha(0);
+    return fig;
+  },
+  // dir: 0 to 7 clockwise from down-right; f: a frame number from FIG
+  poseFigure(fig, dir, f) {
+    const i = (dir & 7) * FIG.perDir + f;
+    if (i === fig.frame) return;
+    fig.frame = i;
+    fig.pics.forEach((im) => im.setFrame(fig.who + i, true, true));
+  },
+  _dir8(dx, dy) { return Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) & 7; },
+  // Night falls on people too, and lamps light them as they pass under
+  _lightFigure(fig, x, y) {
+    let L = 0;
+    if (this.town.isInterior) L = 1;
+    else {
+      for (const l of this._look.lamps) {
+        if (l.up && y > 6) continue;
+        const d = Math.hypot(l.x - x, l.y - y);
+        if (d < l.r) L += (1 - d / l.r) * 1.3;
+      }
+      if (this._eyeLight) L += this._eyeLight * Math.max(0, 1 - Math.hypot(18.7 - x, 5 - y) / 7);
+    }
+    L = Math.min(1, L);
+    const n = this.town.isInterior ? 0 : this._nightMix, key = Math.round(L * 20) * 100 + Math.round(n * 50);
+    if (key === fig.light) return;
+    fig.light = key;
+    fig.pics[1].setAlpha(n * (1 - 0.62 * L));
+    const lerp = (a, b) => Math.round(a + (b - a) * L * (this.town.isInterior ? 1 : n));
+    const warm = this.town.figureTint || [255, 206, 146];
+    fig.pics[0].setTint((lerp(255, warm[0]) << 16) | (lerp(255, warm[1]) << 8) | lerp(255, warm[2]));
+  },
+  // The traveller, in the same hand as the town
+  _poseHero(bob, facing) {
+    const fig = this._heroFig;
+    if (facing !== this._heroFacing) { this._heroFacing = facing; if (!this.isWalking) this._heroDir = FACING8[facing]; }
+    let dir = this._heroDir === undefined ? FACING8[facing] || 1 : this._heroDir;
+    if (this._heroPose != null) this.poseFigure(fig, dir, this._heroPose);
+    else if (this.isWalking) {
+      const d = Math.hypot(this.playerCartX - (this._lastHX || 0), this.playerCartY - (this._lastHY || 0));
+      this._heroSteps = (this._heroSteps || 0) + (d < 1 ? d : 0);
+      this.poseFigure(fig, dir, FIG.walk + Math.floor(this._heroSteps * 8 / 1.02) % 8);
+    } else this.poseFigure(fig, dir, Math.floor((this.animTime || 0) / 1500) % 2);
+    this._lastHX = this.playerCartX; this._lastHY = this.playerCartY;
+  },
+  // Woodcut portraits of everybody with a name, one row of pictures per act
+  _showEngraving(name) {
+    const SHEETS = { faces: [/Baba/, /Zuzka/, /Ezra/, /Marta/, /Ibbur/, /Dziadek|Józef/, /Brel|Officer/],
+      portraits: [/Srulik/, /Golda/, /Cyla/, /Hana/, /Mendel/, /Vosk/, /Pin$/] };
+    const sheet = Object.keys(SHEETS).find((k) => this.textures.exists(k) && SHEETS[k].some((r) => r.test(name)));
+    if (!sheet) return false;
+    const i = SHEETS[sheet].findIndex((r) => r.test(name));
+    if (this._portraitC) this._portraitC.setVisible(false);
+    if (this._engraving && this._engraving._sheet !== sheet) { this._engraving.destroy(); this._engraving = null; }
+    if (!this._engraving) {
+      this._engraving = this._artImage(sheet, 0, 0, 'face0', { ax: 0, ay: 0, w: 116, h: 120 })
+        .setScrollFactor(0).setDepth(1002);
+      this._engraving._sheet = sheet;
+      const t = this._engraving.texture, k = t.key === sheet ? 1 : 2;
+      for (let n = 1; n < 7; n++) if (!t.has('face' + n)) t.add('face' + n, 0, n * 116 * k, 0, 116 * k, 120 * k);
+    }
+    const panelH = this.dialogueStyle === 'simple' ? 114 : 132;
+    this._engraving.setFrame('face' + i).setOrigin(0, 1)
+      .setPosition(30, this.cameras.main.height - panelH - 14 - 5).setVisible(true);
+    return true;
+  },
+  // Height of the ground under a point, in units (terraces, stairs)
+  heightAt(x, y) { return this.town && this.town.heightAt ? this.town.heightAt(x, y) : 0; },
+  // Screen height for a prompt over a place on the map
+  _liftPx(x, y) { return this.heightAt(x, y) * LIFT; },
+});
+// ═══ MIEDŹNO'S PEOPLE — GameScene prototype extension ═══
+// The same routines engine as Wyrdów (12-game-routines): a list of places
+// per person. To change someone's day, change the list.
+//
+//  · Every evening at nine the hill knocks, and those who still keep the
+//    custom come to their doors and knock back. The Overseer writes it down.
+//  · Nobody in this town looks long at a stranger, until the eye opens.
+
+const HILL_FACE = { x: 18.6, y: 4 };                    // where everybody looks
+const KNOCKING = { from: 20.85, to: 22.03 };            // they come out a little early
+// The hour after the eye opens: the town stands in the lane and looks up
+function miedznoGathered() {
+  const m = gameState.miedznoState;
+  if (!m.eyeOpened || m.eyeHour == null) return false;
+  return ((gameState.gameHour - m.eyeHour) + 24) % 24 < 1.3;
+}
+// In for the night, except for the hour of knocking
+const inButKnocking = (goesIn, comesOut) => (h) =>
+  (h >= goesIn && h < KNOCKING.from) || h >= KNOCKING.to || h < comesOut;
+
+const MIEDZNO_DAYS = {
+  // Reads, writes, and goes to look at the hill, the way one visits a grave
+  srulik: { pace: 0.66, door: { x: 18.42, y: 16.25 }, inside: inButKnocking(20.2, 6.2), stops: [
+    { x: 19.3, y: 16.75, secs: [45, 70], act: 'work' },
+    { x: 15.7, y: 11.2, secs: [16, 24], act: 'stand', look: HILL_FACE },
+    { x: 16.4, y: 16.4, secs: [14, 20], act: 'work' },
+  ], knock: { x: 18.42, y: 16.4, look: { x: 18.42, y: 14 } }, gather: { x: 15.5, y: 11.3 } },
+  // Tends every lamp in town, in order. At night she tends the ones indoors.
+  golda: { pace: 0.8, door: { x: 5.42, y: 10.3 }, inside: nightFrom(20, 6), stops: [
+    { x: 6.4, y: 11.2, secs: [35, 55], act: 'work' },
+    { x: 7.4, y: 15.0, secs: [9, 13], act: 'work', look: { x: 7.2, y: 14.4 } },
+    { x: 11.4, y: 13.9, secs: [9, 13], act: 'work', look: { x: 11.7, y: 13.2 } },
+    { x: 16.0, y: 14.6, secs: [9, 13], act: 'work', look: { x: 16.3, y: 13.9 } },
+  ], gather: { x: 14.7, y: 12.3 } },
+  cyla: { pace: 0.92, door: { x: 9.6, y: 10.3 }, inside: nightFrom(20.1, 6.1), stops: [
+    { x: 10.4, y: 11.0, secs: [40, 60], act: 'work' },
+    { x: 12.3, y: 14.8, secs: [9, 13], act: 'stand', look: { x: 12.3, y: 13.9 } },
+    { x: 11.4, y: 18.6, secs: [8, 12], act: 'stand', look: { x: 11.2, y: 17.2 } },
+  ], gather: { x: 13.4, y: 13.5 } },
+  // The first loaf goes up the hill. It is not for sale.
+  hana: { pace: 0.86, door: { x: 16.55, y: 22.25 }, inside: inButKnocking(20.3, 5.6), stops: [
+    { x: 10.0, y: 17.6, secs: [45, 65], act: 'work', look: { x: 10, y: 16 } },
+    { x: 10.9, y: 18.35, secs: [10, 14], act: 'stand', look: { x: 11.2, y: 17.2 } } /* clear of the recipe shelf */,
+    { x: 10.0, y: 17.6, secs: [35, 50], act: 'work', look: { x: 10, y: 16 } },
+    { x: 17.0, y: 10.4, secs: [10, 14], act: 'stand', look: { x: 17, y: 9 } },
+  ], knock: { x: 10.7, y: 17.3, look: { x: 10.7, y: 16 } }, gather: { x: 16.7, y: 11.1 } },
+  // One ear on the rail, day and night
+  mendel: { pace: 1.45, stepsPerTile: 1.35, door: { x: 18.55, y: 19.3 }, inside: () => false,
+    nights: true, stops: [
+      { x: 15.2, y: 10.85, secs: [60, 95], act: 'work', look: { x: 15.2, y: 9.8 } },
+      { x: 14.75, y: 15.6, secs: [18, 28], act: 'work', look: { x: 13.8, y: 15.6 } },
+      { x: 19.9, y: 11.3, secs: [8, 12], act: 'stand', look: { x: 20.6, y: 10.4 } },
+    ], gather: { x: 17.7, y: 10.9 } },
+  // Her pen does not stop
+  vosk: { pace: 0.74, door: { x: 3.5, y: 22.4 }, inside: inButKnocking(20.5, 6.5), stops: [
+    { x: 4.7, y: 23.0, secs: [40, 60], act: 'work' },
+    { x: 6.2, y: 23.4, secs: [14, 20], act: 'work', look: { x: 7.1, y: 22.2 } },
+    { x: 5.0, y: 13.1, secs: [16, 24], act: 'work', look: { x: 3.4, y: 12.2 } },
+    { x: 8.5, y: 13.3, secs: [12, 18], act: 'work', look: { x: 10, y: 14 } },
+  ], knock: { x: 4.3, y: 23.1, look: { x: 9, y: 16 }, act: 'work' }, gather: { x: 8.0, y: 13.3, act: 'work' } },
+  pin: { pace: 0.9, door: { x: 3.5, y: 22.4 }, inside: nightFrom(19.9, 6.2), stops: [
+    { x: 4.6, y: 12.9, secs: [50, 80], act: 'work' },
+    { x: 3.2, y: 11.3, secs: [10, 15], act: 'stand', look: { x: 3.1, y: 10.4 } },
+    { x: 7.7, y: 12.9, secs: [14, 20], act: 'work' },
+  ], gather: { x: 8.9, y: 12.5 } },
+  // The rest of the town. They have no lines. They have been counted enough.
+  miner: { crowd: true, pace: 0.84, door: { x: 18.55, y: 19.3 }, inside: inButKnocking(20.2, 6.3), stops: [
+    { x: 14.8, y: 13.6, secs: [20, 32], act: 'work' },
+    { x: 15.6, y: 10.95, secs: [14, 22], act: 'work', look: { x: 15.5, y: 9 } },
+    { x: 21.0, y: 11.4, secs: [10, 16], act: 'stand', look: { x: 20.6, y: 10.2 } },
+    { x: 9.4, y: 13.6, secs: [12, 18], act: 'work' },
+  ], knock: { x: 18.55, y: 19.4, look: { x: 18.55, y: 17 } }, gather: { x: 14.0, y: 11.5 } },
+  woman: { crowd: true, pace: 0.7, door: { x: 2.45, y: 16.3 }, inside: inButKnocking(20.1, 6.6), stops: [
+    { x: 12.6, y: 14.8, secs: [10, 14], act: 'work', look: { x: 12.3, y: 13.9 } },
+    { x: 12.0, y: 17.6, secs: [10, 16], act: 'stand', look: { x: 11.3, y: 17.2 } },
+    { x: 19.9, y: 20.4, secs: [16, 26], act: 'work', look: { x: 21, y: 20.5 } },
+    { x: 3.0, y: 16.9, secs: [20, 30], act: 'stand' },
+  ], knock: { x: 2.45, y: 16.4, look: { x: 2.45, y: 14 } }, gather: { x: 12.7, y: 12.7 } },
+  // Queues at the crucible with something in his pocket. Goes home with it.
+  miner2: { crowd: true, pace: 0.88, door: { x: 16.55, y: 22.25 }, inside: inButKnocking(20.4, 6.0), stops: [
+    { x: 7.9, y: 23.4, secs: [18, 30], act: 'stand', look: { x: 7.1, y: 22 } },
+    { x: 7.9, y: 17.6, secs: [16, 24], act: 'work' },
+    { x: 14.9, y: 17.6, secs: [14, 20], act: 'work' },
+  ], knock: { x: 16.55, y: 22.35, look: { x: 16.55, y: 20 } }, gather: { x: 15.1, y: 13.1 } },
+};
+
+// What people say once the hill has looked at them. First meeting, then after.
+const AFTER_THE_EYE = {
+  srulik: { first: [
+    '>He is standing with his cap in his hand, which you have not seen before.',
+    "He looked at me. Eleven years I have written 'no change' in this ledger, every evening, in a good clear hand. Tonight I do not know what to write.",
+    'You wrote it slowly. I could tell from down here. Thank you for that.',
+  ], again: ["'No change', I used to write. I have crossed it out. All of them."] },
+  golda: { first: [
+    '>In the lamp house every flame has leaned the same way, toward the hill. There is no draught.',
+    'I counted them at the moment it opened. All of them, and one. The same as always. But it was the first time somebody was counting with me.',
+  ], again: ["The lamps are counting. Don't interrupt them. They have company now."] },
+  cyla: { first: [
+    "I was carrying eight mugs. I'm told I put them down gently. I don't remember putting them down.",
+    '>She looks up at the one dark window over her own door.',
+    "If he keeps names, then he has hers. That's all I'll say about it.",
+  ], again: ['Supper is late. First time in eleven years. Nobody has complained.'] },
+  hana: { first: [
+    'He woke on my bread. Write that down somewhere the Regency will find it.',
+    '>There is flour on her cheeks, and two clean lines through it.',
+    "The first loaf goes up warm tomorrow. I used to leave it at the gate. I think now I'll carry it all the way.",
+  ], again: ["Careful, that one's hot. It's his."] },
+  mendel: { first: [
+    "Did you hear? It isn't one, two, three any more. It's slower. That's what he sounds like when he isn't worried.",
+    'Everybody wants to know what the eye looked like. I want to know what it heard.',
+  ], again: ['>He taps the rail once, and waits. Far below, once.'] },
+  vosk: { style: 'ornate', first: [
+    '>She is writing when you arrive.',
+    'At an hour I have already recorded, the hill experienced a subsidence. In the upward direction. No eye was observed. Hills do not have them.',
+    '>Her pen stops. It is the first time you have seen it stop. Then it goes on.',
+    'You were on the terraces. I could ask why. I find I would rather not have the answer in writing.',
+  ], again: ['A subsidence. In the upward direction. The form has no box for it.'] },
+  pin: { first: [
+    "I saw it. I'm supposed to put down what I saw.",
+    '>The page in front of him is blank. He has ruled the lines very neatly.',
+    'It looked at every one of us, one after another. And then at the place beside me, where nobody was standing. It counted that too.',
+  ], again: ['You were never counted. Not by us.'] },
+};
+
+Object.assign(GameScene.prototype, {
+  createTownFolk() {
+    if (this.town.id !== 'miedzno' || !this._paintedTown) return;
+    this._brelHush = false; this._poludnicaHush = false; this._wasInTown = false;
+    // Whoever the player has just left at his counter needs a while to get out
+    const sp = this._spawnOverride, day = gameState.gameHour >= 6 && gameState.gameHour < 20;
+    const justLeft = sp && day && Math.hypot(sp.x - 3.5, sp.y - 23.1) < 0.5 ? this.time.now + 25000 : 0;
+    this._folk = Object.entries(MIEDZNO_DAYS).map(([id, D]) => {
+      const stops = D.stops.slice(), at = {};
+      ['knock', 'gather'].forEach((k) => {
+        if (!D[k]) return;
+        at[k] = stops.length;
+        stops.push({ act: k === 'knock' ? 'knock' : 'stand', look: HILL_FACE, secs: [30, 40], ...D[k], special: true });
+      });
+      const fig = this.makeFigure(id), def = this.town.npcs.find((n) => n.id === id);
+      this.objectLayer.add(fig.c);
+      const a = {
+        id, fig, sprite: fig.c, gfx: null, crowd: !!D.crowd, free: () => true,
+        day: { ...D, stops, stepsPerTile: D.stepsPerTile || 1,
+          inside: (h) => !miedznoGathered() && (D.inside(h) || (id === 'pin' && this.time.now < justLeft)),
+          holdAt: (h) => {
+            if (at.gather !== undefined && miedznoGathered()) return at.gather;
+            if (at.knock !== undefined && h >= KNOCKING.from && h < KNOCKING.to) return at.knock;
+            return D.nights && (h >= 20 || h < 6) ? 0 : -1;
+          } },
+        pos: { x: 0, y: 0 }, state: 'idle', stop: 0, left: 0, path: null, v: 0, steps: 0, carry: null,
+        face: { back: false, flip: 1 }, dir: 1, drawn: '', seen: 0, nod: 0, order: null,
+      };
+      if (def) {
+        a.rec = { cartX: 0, cartY: 0, interactRadius: def.interactRadius || 1.7 };
+        a.name = { test: (n) => n === def.name };
+        this._townNpcs.push({ def, sprite: fig.c, folk: a });
+      }
+      return a;
+    });
+    this._folk.forEach((a) => this._seatFolk(a, gameState.gameHour));
+  },
+
+  // Which picture of a person to show
+  _poseFolk(a, time, walking, { shy, hold }) {
+    let f;
+    const s = a.day.stops[a.stop];
+    if (walking) f = FIG.walk + Math.floor(a.steps * 8) % 8;
+    else if (a.pose != null) f = a.pose;                               // a scene decides
+    else if (a.state === 'idle' && !a.order && s.act === 'knock' && !hold) {
+      const r = this._round, t = r ? time - r.t0 - 3400 : -1;          // together with the sound
+      f = FIG.knock + ([0, 620, 1500].some((b) => t > b - 110 && t < b + 90) ? 1 : 2);
+    } else if (a.state === 'idle' && !a.order && s.act === 'work' && !hold && !shy) {
+      f = FIG.act + Math.floor(time / (a.id === 'mendel' ? 300 : 360) + a.id.length) % 4;
+    } else f = Math.floor(time / 1450 + a.id.length * 0.37) % 2;
+    this.poseFigure(a.fig, a.dir, f);
+  },
+
+  // Lines for someone the hill has looked at, or null
+  afterTheEye(id) {
+    const m = gameState.miedznoState;
+    if (!m.eyeOpened) return null;
+    // indoors, a first conversation still comes first
+    if ((id === 'cyla_inn' && !m.cylaInnTalk) || (id === 'pin_office' && !m.pinOfficeTalk)) return null;
+    const who = { cyla_inn: 'cyla', golda_lamps: 'golda', pin_office: 'pin' }[id] || id, L = AFTER_THE_EYE[who];
+    if (!L) return null;
+    if (!m.afterTalk) m.afterTalk = {};
+    if (m.afterTalk[who]) return { lines: L.again, style: L.style };
+    return { lines: L.first, style: L.style, onClose: () => {
+      m.afterTalk[who] = true; m.met[who] = true;
+      try { saveGame(); } catch (e) {}
+    } };
+  },
+});
+// ═══ MIEDŹNO, STAGED SCENES — GameScene prototype extension ═══
+// The eye opens; the ledger comes out one short; the act closes.
+
+// The Sleeper's head is turned a little toward the town. A point on his
+// face (across, forward, up) as a place in the world, in the painting's own
+// measurements (tools/art/town.cpp, HW).
+function onHisFace(across, forward, up) {
+  const c = Math.cos(0.42), s = Math.sin(0.42);
+  return { x: 19.2 + across * c + forward * s, y: 0.55 - across * s + forward * c, z: up };
+}
+// The aleph: three strokes, as the three of them taught it. [from, to] in a
+// letter box one unit wide, on the patch where the first letter was scraped.
+const ALEPH_STROKES = [
+  { from: [0.90, 0.98], to: [0.66, 0.44], ms: 900 },       // the flame's: small, above
+  { from: [0.14, 0.95], to: [0.88, 0.05], ms: 2600 },      // breath's: long, slow
+  { from: [0.12, 0.04], to: [0.36, 0.60], ms: 900 },       // bread's: small, below
+];
+const DEPARTURE = [
+  ['Overseer Vosk', [
+    '>Vosk has the great ledger open on the barrier post. Pin stands beside her with the day\'s sheets.',
+    'Residents, present. Visitors, present. Copper surrendered, by weight.',
+    '>She turns the page back. Then she turns it forward again.',
+    'One entry short. Enumerator. Which.',
+    '>Pin looks up. He looks at you. It takes him about as long as it takes to read a name.',
+    '>He looks down again. He writes nothing.',
+  ]],
+  ['Enumerator Pin', ['A clerical artefact, Overseer.']],
+  ['Overseer Vosk', [
+    '>Her pen waits above the line. Then she closes the book.',
+    'Then it will correct itself. The road is open, visitor.',
+  ]],
+];
+
+Object.assign(GameScene.prototype, {
+  _facePoint(across, forward, up) {
+    const p = onHisFace(across, forward, up), w = this._cartToWorld(p.x, p.y);
+    return { x: w.x, y: w.y - p.z * LIFT };
+  },
+  // Lines one after another, waiting for the player after each
+  _say(name, lines, style = 'ornate') {
+    return new Promise((done) => this.openDialogue(name, lines, () => done(), style));
+  },
+  _pause(ms) { return new Promise((done) => this.time.delayedCall(ms, done)); },
+  // Run a number from a to b; the scene decides what it means
+  _run(a, b, ms, fn, ease = 'Sine.easeInOut') {
+    return new Promise((done) => {
+      const o = { v: a };
+      this.tweens.add({ targets: o, v: b, duration: ms, ease, onUpdate: () => fn(o.v), onComplete: () => { fn(b); done(); } });
+    });
+  },
+  // Something very large, a long way down
+  _rumble(seconds, strength = 0.2) {
+    try {
+      const ctx = ambientAudio.ctx;
+      if (!ctx) return;
+      const now = ctx.currentTime, n = ctx.sampleRate * 2, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < n; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.2; }
+      const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = buf; src.loop = true; lp.type = 'lowpass'; lp.frequency.value = 95;
+      const vol = strength * (gameState.sfxVolume == null ? 1 : gameState.sfxVolume);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(vol, now + seconds * 0.35);
+      g.gain.linearRampToValueAtTime(0.0001, now + seconds);
+      src.connect(lp); lp.connect(g); g.connect(ctx.destination);
+      src.start(now); src.stop(now + seconds + 0.1);
+    } catch (e) {}
+  },
+  // One clear note, like a struck string on a dulcimer
+  _dulcimer(freq, vol = 0.12, after = 0) {
+    try {
+      const ctx = ambientAudio.ctx;
+      if (!ctx) return;
+      const now = ctx.currentTime + after, v = vol * (gameState.sfxVolume == null ? 1 : gameState.sfxVolume);
+      [[1, 1, 2.6], [2.003, 0.45, 1.7], [3.01, 0.22, 1.0], [0.998, 0.6, 2.8]].forEach(([m, a, len]) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'triangle'; o.frequency.value = freq * m;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(v * a, now + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0004, now + len);
+        o.connect(g); g.connect(ctx.destination); o.start(now); o.stop(now + len + 0.05);
+      });
+    } catch (e) {}
+  },
+
+  // ── THE EYE OPENS ──────────────────────────────────────────────────
+  async playEyeOpening() {
+    if (this._cutsceneActive || gameState.miedznoState.eyeOpened) return;
+    this._cutsceneActive = true;
+    const m = gameState.miedznoState, painted = this._paintedTown;
+    this.interactPrompt.setVisible(false);
+    try { music.duckAllExcept('__eye__', 0.10, 2500); } catch (e) {}
+    const eye = painted ? this._facePoint(-1.75, 2.57, 4.57) : this._cartToWorld(18, 4.4);
+    // The light goes, whatever the hour; the traveller steps to the lid
+    if (painted) this._run(this._townNight(), 1, 2600, (v) => { this._nightHeld = v; });
+    this.focusCamera({ x: eye.x + 24, y: eye.y + 4, zoom: 1.18 });
+    const from = { x: this.playerCartX, y: this.playerCartY };
+    this._heroDir = this._dir8(17.1 - from.x, 4.62 - from.y);
+    this.isWalking = true;
+    await this._run(0, 1, 250 + Math.hypot(17.1 - from.x, 4.62 - from.y) * 620, (t) => {
+      this.playerCartX = from.x + (17.1 - from.x) * t; this.playerCartY = from.y + (4.62 - from.y) * t;
+      this.isWalking = t < 1; this.drawPlayerFrame(0, this.playerFacing); this.updatePlayerPosition();
+    }, 'Linear');
+    this.isWalking = false; this._heroDir = 7;
+    this._heroPose = FIG.act + 1; this.drawPlayerFrame(0, this.playerFacing);
+    await this._pause(700);
+
+    await this._say('The Sleeper', [
+      '>The clay is warm. Under your palm, very far down, something turns its attention upward.',
+      '>You take out the copper stylus, and you write, the way three people taught you.',
+    ]);
+    // The letter, stroke by stroke, on the forehead
+    const g = this.add.graphics().setDepth(995), drawn = [];
+    const at = ([u, v]) => this._facePoint(0.62 + u * 1.02, 2.98, 6.12 + v * 1.02);
+    const ink = (upTo) => {
+      g.clear();
+      drawn.concat(upTo ? [upTo] : []).forEach(({ a, b }) => {
+        const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 1.5));
+        [[0xff9a3c, 0.28, 7], [0xffb850, 0.9, 4], [0xfff0c0, 1, 2]].forEach(([col, al, w]) => {
+          g.fillStyle(col, al);
+          for (let i = 0; i <= n; i++) {
+            g.fillRect(Math.round(a.x + (b.x - a.x) * i / n - w / 2), Math.round(a.y + (b.y - a.y) * i / n - w / 2), w, w);
+          }
+        });
+      });
+    };
+    const words = [
+      ['>The flame\'s stroke, small, above. Golda\'s yod. A lamp seen from far off.', 440],
+      ['>The breath\'s stroke, the long slow diagonal. Srulik\'s line, drawn at the pace of a sleeper\'s chest.', 330],
+      ['>The bread\'s stroke, small, below. Hana\'s yod. The crumb that is torn first and given first.', 494],
+    ];
+    for (let i = 0; i < 3; i++) {
+      const s = ALEPH_STROKES[i], a = at(s.from), b = at(s.to);
+      this._dulcimer(words[i][1]); if (i === 1) this._dulcimer(words[i][1] * 0.75, 0.08, 1.2);
+      const said = this._say('The Sleeper', [words[i][0]]);
+      await this._run(0, 1, s.ms, (t) => ink({ a, b: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t } }), i === 1 ? 'Sine.easeInOut' : 'Sine.easeOut');
+      drawn.push({ a, b }); ink(null);
+      await said;
+    }
+    if (painted) this.showEye(0);
+    await this._say('The Sleeper', ['>Aleph. The letter closes.']);
+    [440, 554, 660].forEach((f, i) => this._dulcimer(f, 0.10, i * 0.05));
+    if (painted) { this.showEye(1); this.tweens.add({ targets: g, alpha: 0, duration: 900, onComplete: () => g.destroy() }); } else g.destroy();
+    await this._pause(1200);
+
+    // Three knocks, and the hill opens its eye
+    [0, 620, 1500].forEach((ms) => this.time.delayedCall(ms, () => { this.playKnockThump(true); this.cameras.main.shake(180, 0.0016); }));
+    await this._pause(2300);
+    this._rumble(7, 0.34);
+    try { music.playAwakeningPhrase(0.5); } catch (e) {}
+    this.focusCamera({ x: eye.x + 6, y: eye.y + 6, zoom: 1.75 });
+    this._shedDust(eye);
+    if (painted) {
+      await this._run(0, 1, 3600, (v) => {
+        this._eyeLight = v;
+        this.showEye(1 + Math.min(5, Math.round(v * 5)));
+      }, 'Sine.easeInOut');
+    }
+    this._heroPose = null; this.drawPlayerFrame(0, this.playerFacing);
+    await this._pause(1900);
+    await this._say('The Sleeper', [
+      '>It is not like being seen. It is like being counted, by something that has never once lost count of anyone.',
+      '>In the amber of the iris, seven names hang arranged like a recipe. You know, without being told, how they are to be taken: read reflected. Attended nightly. Answered the same, not fast.',
+      '>The seventh name is not written yet. The eye holds your gaze a moment on that empty line. It is not a threat. It is a vacancy. ADMINISTRATIVE.',
+    ]);
+    // The lid comes down
+    this._rumble(5, 0.2);
+    if (painted) {
+      await this._run(1, 0, 4200, (v) => { this._eyeLight = v; this.showEye(1 + Math.round(v * 5)); }, 'Sine.easeInOut');
+      this.showEye('after');
+    }
+    this.focusCamera({ x: eye.x + 24, y: eye.y + 30, zoom: 1.2 });
+    await this._say('The Sleeper', [
+      '>Then the lid comes down, slow, a sleeper turning over. And the tear-streak, for the first time in eleven years, is dry.',
+    ]);
+
+    m.eyeOpened = true; m.fragment2Collected = true; m.eyeHour = gameState.gameHour;
+    if (!gameState.inventory.includes('cure_codex_fragment_2')) gameState.inventory.push('cure_codex_fragment_2');
+    try { addJournalEntry('sleeper_eye'); addJournalEntry('fragment_two'); } catch (e) {}
+    try { saveGame(); } catch (e) {}
+    this.showItemNotification('The second fragment of the Cure Codex, the names, is yours.');
+
+    // Down in the lane the doors are opening
+    if (painted && this._folk) {
+      this._folk.forEach((a) => { a.goingIn = false; });
+      const lane = this._cartToWorld(14.6, 13.2);
+      this.focusCamera({ x: lane.x, y: lane.y, dy: -20, zoom: 1.05 });
+      await this._pause(6500);
+      this._run(1, this._hourNight(), 5000, (v) => { this._nightHeld = v; }).then(() => { this._nightHeld = null; });
+    }
+    this.releaseCamera();
+    this._cutsceneActive = false;
+    try { music.restoreAll('__eye__', 5000); } catch (e) {}
+  },
+  _hourNight() { const k = this._nightHeld; this._nightHeld = null; const n = this._townNight(); this._nightHeld = k; return n; },
+  // Eleven years of dust and small stones come off the lid
+  _shedDust(eye) {
+    const g = this.add.graphics().setDepth(994), bits = [];
+    for (let i = 0; i < 60; i++) {
+      bits.push({ x: eye.x + (Math.random() - 0.5) * 62, y: eye.y - 14 + Math.random() * 10, vx: (Math.random() - 0.5) * 9, vy: 0,
+        t: -Math.random() * 3.2, s: Math.random() < 0.25 ? 2 : 1, c: Math.random() < 0.5 ? 0x8fa79c : 0xc8a878 });
+    }
+    const ev = this.time.addEvent({ delay: 33, loop: true, callback: () => {
+      if (!g.scene) { ev.remove(); return; }
+      g.clear();
+      let live = false;
+      bits.forEach((b) => {
+        b.t += 0.033;
+        if (b.t < 0) { live = true; return; }
+        if (b.t > 1.5) return;
+        live = true;
+        b.vy += 5.5; b.x += b.vx * 0.033; b.y += b.vy * 0.033;
+        g.fillStyle(b.c, 0.85 * (1 - b.t / 1.5)); g.fillRect(Math.round(b.x), Math.round(b.y), b.s, b.s);
+      });
+      if (!live) { ev.remove(); g.destroy(); }
+    } });
+  },
+
+  // ── ONE ENTRY SHORT ────────────────────────────────────────────────
+  // On the way out, with the names in the bag. Nobody says what happened.
+  checkDeparture() {
+    const m = gameState.miedznoState;
+    if (!m.eyeOpened || m.departed || this._cutsceneActive || this.dialogueActive || this._paused || this._pauseLayer || this._knock) return;
+    // A saved game is taken up again right here at the gate. That is not
+    // leaving: they wait until the player comes back to it, or makes for the road.
+    if (this.playerCartX > 6.5) this._wasInTown = true;
+    if (this.playerCartX > (this._wasInTown ? 4.9 : 2.6) || this.playerCartY < 10.9 || this.playerCartY > 13.6) return;
+    this.playDeparture();
+  },
+  async playDeparture() {
+    this._cutsceneActive = true;
+    this.interactPrompt.setVisible(false);
+    try { sfx.stopLoop('footsteps_dirt', 200); sfx.stopLoop('footsteps_grass', 200); } catch (e) {}
+    const stand = (id, x, y) => new Promise((done) => {
+      const a = this._folkById(id);
+      if (!a) { done(); return; }
+      if (a.state === 'inside' || Math.hypot(a.pos.x - x, a.pos.y - y) > 7) { a.pos = { x: 2.5 + (id === 'pin' ? 0.5 : 0), y: 9.55 }; a.goingIn = false; this._placeFolk(a); } // out from behind the booth
+      this.sendFolk(id, { x, y }, { pace: 1.25, done });
+      this.time.delayedCall(9000, done);                 // never leave the player waiting
+    });
+    this.isWalking = false;
+    this.drawPlayerFrame(0, this.playerFacing);
+    const mid = this._cartToWorld(3.7, 12.1);
+    this.focusCamera({ x: mid.x, y: mid.y, dy: -22, zoom: 1.3 });
+    await Promise.all([stand('vosk', 3.2, 11.6), stand('pin', 3.35, 12.7)]);
+    const vosk = this._folkById('vosk'), pin = this._folkById('pin');
+    const face = (a, x, y) => { if (a) this._turnFolk(a, x - a.pos.x, y - a.pos.y); };
+    this._heroDir = this._dir8(3.3 - this.playerCartX, 12.2 - this.playerCartY); this.drawPlayerFrame(0, this.playerFacing);
+    if (vosk) { vosk.pose = FIG.act; face(vosk, 4.6, 12.6); }
+    if (pin) { pin.pose = FIG.act; face(pin, 3.4, 11.6); }
+    await this._pause(700);
+    this._lineHook = (i, line) => {
+      if (/He looks at you/.test(line) && pin) { pin.pose = null; face(pin, this.playerCartX, this.playerCartY); this._dulcimer(330, 0.09); }
+      if (/He writes nothing/.test(line) && pin) { pin.pose = FIG.act; face(pin, 3.4, 11.6); }
+    };
+    for (const [who, lines] of DEPARTURE) await this._say(who, lines, who.includes('Vosk') ? 'ornate' : 'simple');
+    this._lineHook = null;
+    if (vosk) vosk.pose = null;
+    if (pin) pin.pose = null;
+    gameState.miedznoState.departed = true;
+    gameState.act2Complete = true;
+    try { addJournalEntry('one_short'); } catch (e) {}
+    try { saveGame(); } catch (e) {}
+    await this._pause(900);
+    await this.showActCard('What Copper Keeps', 'Act II', '#8fe0c0', 0x5ec0a4);
+    this.freeFolk('vosk'); this.freeFolk('pin');
+    this.releaseCamera();
+    this._cutsceneActive = false;
+  },
+
+  // ── THE CARD AT THE END OF AN ACT ──────────────────────────────────
+  // The same card that closes Act 1, for any act and colour
+  async showActCard(title, under, colour, hex) {
+    const cam = this.cameras.main, w = cam.width, h = cam.height, all = [];
+    const add = (o, depth) => { o.setDepth(depth).setScrollFactor(0).setAlpha(0); all.push(o); return o; };
+    const show = (o, alpha, ms, delay = 0) => this.tweens.add({ targets: o, alpha, duration: ms, delay, ease: 'Sine.easeOut' });
+    try { music.playTitleCardPhrase(); } catch (e) {}
+    const bg = this.add.graphics().setDepth(1300).setScrollFactor(0).setAlpha(0);
+    bg.fillStyle(0x000000, 1); bg.fillRect(0, 0, w, h);
+    show(bg, 1, 1400);
+    const dust = add(this.add.graphics(), 1301);
+    for (let i = 0; i < 220; i++) { dust.fillStyle(0xffffff, 0.1); dust.fillRect(Math.random() * w, Math.random() * h, 1, 1); }
+    show(dust, 1, 2000);
+    const cy = h / 2 - 20, ruleW = Math.min(w * 0.6, 760);
+    const rule = (y) => {
+      const r = add(this.add.graphics(), 1302), x0 = (w - ruleW) / 2;
+      r.fillStyle(hex, 0.9); r.fillRect(x0, y, ruleW, 1);
+      for (let i = 0; i < 9; i++) {
+        const x = x0 + i * ruleW / 8;
+        [[0, -2, 1], [-1, -1, 3], [-2, 0, 5], [-1, 1, 3], [0, 2, 1]].forEach(([dx, dy, n]) => r.fillRect(x + dx, y + dy, n, 1));
+      }
+      return r;
+    };
+    const size = Math.round(Math.min(72, w / 13));
+    show(rule(cy - 60), 1, 1000, 1200);
+    const style = { fontFamily: 'Georgia, serif', fontSize: size + 'px', fontStyle: 'italic', color: colour, stroke: '#000000', strokeThickness: 2 };
+    const letters = [...title].map((ch) => add(this.add.text(0, cy, ch, style), 1303).setOrigin(0, 0.5));
+    let x = (w - letters.reduce((s, t) => s + t.width, 0)) / 2;
+    letters.forEach((t, i) => { t.x = x; x += t.width; show(t, 1, 600, 1900 + i * 2000 / title.length); });
+    const sub = add(this.add.text(w / 2, cy + 80, under, { fontFamily: 'Georgia, serif', fontSize: '24px', fontStyle: 'italic', color: colour }), 1303).setOrigin(0.5);
+    show(sub, 0.65, 1000, 5600);
+    show(rule(cy + 120), 1, 1000, 5600);
+    await this._pause(10800);
+    this.tweens.add({ targets: all, alpha: 0, duration: 1800, ease: 'Sine.easeIn' });
+    await this._pause(1900);
+    all.forEach((o) => o.destroy());
+    try { music.restoreAll('theme_awakening', 4000); music.restoreAll('officer_scene', 100); } catch (e) {}
+    show(bg, 0, 1600);
+    await this._pause(1700);
+    bg.destroy();
+  },
+});
+
+// ═══ WYRDÓW, PAINTED — GameScene prototype extension ═══
+// Act 1 with the painted world's pictures. The story, the quest and
+// everybody's day are the same as before; only what you see is new.
+
+const IDOL_FACE = 101;                                   // px from the idol's feet to its eyes
+// What each villager's picture sheet holds: act name → first frame
+const VILLAGE_ACTS = {
+  baba: { stoop: 10, sit: 14, speak: 18 },
+  zuzka: { perch: 10, crouch: 14, speak: 18 },
+  ezra: { mend: 10, lookUp: 14, light: 18 },
+  marta: { sort: 10, stoop: 14, ibbur: 18 },
+  sweeper: { sweep: 10 }, sweeperB: { draw: 10, setdown: 14 },
+  carrier: { setdown: 10 }, carrierB: { stretch: 10 },
+  skywatcher: { gaze: 10, gazeStand: 14 },
+};
+const SEATED = ['perch', 'mend', 'sort', 'sit', 'gaze'];
+
+Object.assign(GameScene.prototype, {
+  paintWyrdow() {
+    this.paintTown();
+    const art = this.cache.json.get('act1'), idol = this._cartToWorld(CENTER - 0.5, CENTER - 0.5);
+    this.idolScreenX = idol.x; this.idolScreenY = idol.y;
+    // Names on the signposts
+    signposts.forEach((sp) => {
+      const w = this._cartToWorld(sp.x, sp.y);
+      const t = this.add.text(w.x, w.y - 41, sp.text, {
+        fontFamily: 'Georgia, serif', fontSize: '8px', color: '#2c1c0e', align: 'center',
+      }).setOrigin(0.5).setResolution(3);
+      t._sortY = w.y + 0.5;
+      this.objectLayer.add(t);
+    });
+    // Fires that move: two braziers at the idol, the smith's hearth
+    [[12.55, 10.45, 0.80, 7, 15], [10.45, 12.55, 0.80, 7, 15], [18.22, 16.5, 0.52, 7, 9]].forEach(([x, y, z, r, h]) => {
+      const w = this._cartToWorld(x, y), g = this.add.graphics();
+      g._sortY = w.y + (y > 16 ? 14 : 1);
+      this.objectLayer.add(g);
+      this._flames.push({ g, x: w.x, y: w.y - z * LIFT, r, h, seed: x * 3 });
+    });
+    this._flameT = 0;
+    // Firelight that belongs to the place
+    this._makeRadialTexture('warm_grad', [
+      [0, 'rgba(255,206,110,0.30)'], [0.35, 'rgba(255,176,76,0.17)'],
+      [0.7, 'rgba(255,150,50,0.06)'], [1, 'rgba(255,150,50,0)'],
+    ]);
+    this._idolGlow = this.add.image(idol.x, idol.y - 10, 'warm_grad').setDisplaySize(TILE_W * 8, TILE_W * 4.6)
+      .setBlendMode(Phaser.BlendModes.ADD).setDepth(990);
+    // the hens, the cat, the crow
+    this._animals = {};
+    const A = art.animals, sheets = ['folk_day', 'folk_night'];
+    this._makeAnimal = (kind) => {
+      const c = this.add.container(0, 0), sh = this.add.graphics();
+      if (kind !== 'crow') { sh.fillStyle(0x04070a, 0.30); sh.fillEllipse(0, 0, kind === 'cat' ? 15 : 10, 4); c.add(sh); }
+      const pics = sheets.map((sheet) => {
+        const { key, k } = this._crispArt(sheet), t = this.textures.get(key);
+        A[kind].forEach((r, i) => {
+          if (!r || t.has(kind + i)) return;
+          const f = t.add(kind + i, 0, r[0] * k, r[1] * k, r[2] * k, r[3] * k);
+          f.customPivot = true; f.pivotX = -r[4] / r[2]; f.pivotY = -r[5] / r[3];
+        });
+        const im = this.add.image(0, 0, key, kind + 8).setScale(1 / k);
+        c.add(im);
+        return im;
+      });
+      this.objectLayer.add(c);
+      return { c, pics, kind, dir: 1, f: -1 };
+    };
+  },
+  _poseAnimal(a, x, y, dir, f, lift = 0) {
+    const w = this._cartToWorld(x, y), i = (dir & 7) * 8 + f;
+    a.c.x = Math.round(w.x); a.c.y = Math.round(w.y - lift); a.c._sortY = w.y + (lift ? 2 : 0);
+    if (i !== a.f) { a.f = i; a.pics.forEach((im) => im.setFrame(a.kind + i, true, true)); }
+    a.pics[1].setAlpha(this._nightMix * 0.85);
+  },
+  // Called by updateCreatures with everything already decided: where, and doing what
+  drawPaintedCreatures(time) {
+    const L = this._animals;
+    // Crow: breathes, and after a while turns its head to you
+    if (!L.crow) L.crow = this._makeAnimal('crow');
+    const c = this.crow;
+    this._poseAnimal(L.crow, c.cx, c.cy, 3, c.headTurn > 0.5 ? 2 : (Math.sin(c.breathPhase) > 0 ? 1 : 0), 118);
+    // Cat
+    if (!L.cat) L.cat = this._makeAnimal('cat');
+    const cat = this.cat, going = cat.state === 'walk' || cat.state === 'crossroads';
+    if (going) {
+      const t = cat.state === 'crossroads' ? cat.target : cat.waypoints[cat.wpIdx];
+      L.cat.dir = this._dir8(t.x - cat.x, t.y - cat.y);
+    }
+    this._poseAnimal(L.cat, cat.x, cat.y, going ? L.cat.dir : 1,
+      going ? Math.floor(cat.walkPhase * 0.95) % 4
+        : cat.state === 'wash' ? (Math.sin(cat.washTimer * 0.0012) > 0.1 ? 6 + Math.floor(cat.washTimer / 260) % 2 : 4)
+          : 4 + Math.floor(time / 900) % 2);
+    // Hens
+    if (!L.hens) L.hens = this.chickens.map((h, i) => this._makeAnimal('hen' + (i % 3)));
+    this.chickens.forEach((h, i) => {
+      const a = L.hens[i], dx = h.x - (a.lx === undefined ? h.x : a.lx), dy = h.y - (a.ly === undefined ? h.y : a.ly);
+      if (Math.hypot(dx, dy) > 0.0004) a.dir = this._dir8(dx, dy);
+      a.lx = h.x; a.ly = h.y;
+      const walking = h.state === 'walk' || h.scatterT > 0, pecks = h.state === 'peck' && Math.sin(h.peckPhase * 0.5) > -0.2;
+      this._poseAnimal(a, h.x, h.y, a.dir, walking ? 1 + Math.floor(h.bobPhase * (h.scatterT > 0 ? 2.6 : 1.3)) % 2
+        : pecks ? 4 + (Math.sin(h.peckPhase * 2) > 0 ? 1 : 0) : (Math.floor(time / 1300 + i) % 4 === 0 ? 3 : 0));
+    });
+    // Moths are a pixel with two wings
+    const g = this.creatureGfx;
+    this.moths.forEach((m) => {
+      if (m.alpha < 0.02) return;
+      const w = this._cartToWorld(m.sx + Math.cos(m.phase) * m.rx, m.sy + Math.sin(m.phase) * m.ry);
+      const x = Math.round(w.x), y = Math.round(w.y - 40 + Math.sin(m.phase * 1.7) * 8), open = Math.sin(m.wing) > 0;
+      g.fillStyle(0xdfe6ff, 0.8 * m.alpha); g.fillRect(x, y, 1, 1);
+      g.fillStyle(0xaebce8, 0.55 * m.alpha);
+      if (open) { g.fillRect(x - 1, y - 1, 1, 1); g.fillRect(x + 1, y - 1, 1, 1); } else g.fillRect(x, y - 1, 1, 1);
+    });
+  },
+
+  // ── FIRE ───────────────────────────────────────────────────────────
+  _updateFlames(time) {
+    if (!this._flames || !this._flames.length || time < this._flameT) return;
+    this._flameT = time + 85;
+    for (const f of this._flames) {
+      const g = f.g;
+      if (!g.scene) continue;
+      g.clear();
+      const X = Math.round(f.x), Y = Math.round(f.y);
+      [[1, 0xc8501c, 0.95], [0.72, 0xf0882c, 1], [0.46, 0xffc95c, 1], [0.22, 0xfff0b8, 1]].forEach(([k, col, al]) => {
+        const r = Math.max(1, Math.round(f.r * k));
+        g.fillStyle(col, al);
+        for (let i = -r; i <= r; i++) {
+          const u = i / (r + 0.5);
+          const lick = 0.62 + 0.24 * Math.sin(time * 0.013 + i * 1.3 + f.seed) + 0.20 * Math.sin(time * 0.021 - i * 2.1 + f.seed * 2);
+          const h = Math.round(f.h * k * (1 - u * u) * lick);
+          if (h > 0) g.fillRect(X + i, Y - h, 1, h);
+        }
+      });
+      if (Math.random() < 0.5) {
+        g.fillStyle(0xffc060, 0.9);
+        g.fillRect(X + Math.round((Math.random() - 0.5) * f.r * 2), Y - f.h - Math.floor(Math.random() * 12), 1, 1);
+      }
+    }
+  },
+
+  // Things to pick up: a loaf in a cloth, a pouch of salt, a folded page.
+  // A glint now and then, so that they can be told from the scenery.
+  paintWorldItem(g, it, x, y, time) {
+    const r = (dx, dy, w, h, c, a = 1) => { g.fillStyle(c, a); g.fillRect(x + dx, y + dy, w, h); };
+    g.fillStyle(0x04070a, 0.4); g.fillEllipse(x, y + 2, 14, 5);
+    if (it.id === 'bread') {
+      r(-6, 0, 12, 2, 0xd8ccb0); r(-7, 1, 3, 1, 0xa03434); r(4, 1, 3, 1, 0xa03434);
+      r(-4, -4, 8, 4, 0xa8662e); r(-3, -5, 6, 1, 0xc88a48); r(-4, -4, 8, 1, 0xd89c58); r(-2, -4, 1, 2, 0x7a4420); r(1, -4, 1, 2, 0x7a4420);
+    } else if (it.id === 'salt') {
+      r(-3, -4, 6, 6, 0xb8a888); r(-3, -4, 2, 6, 0xd8ccb0); r(-2, -6, 4, 2, 0xc8b898); r(-2, -5, 4, 1, 0x34508a);
+      r(3, 1, 3, 1, 0xf4f0e8); r(4, 0, 1, 1, 0xf4f0e8);
+    } else {
+      r(-4, -2, 8, 4, 0xd8c89a); r(-4, -2, 8, 1, 0xf0e4c0); r(0, -2, 1, 4, 0xa8946a); r(-3, 0, 2, 1, 0x6a5a3a); r(2, 0, 2, 1, 0x6a5a3a);
+    }
+    const t = (time * 0.001 + it.x) % 3;
+    if (t < 0.45) { const k = Math.round(2 * Math.sin(t / 0.45 * Math.PI)); r(3 - k, -6, k * 2 + 1, 1, 0xfff4d0, 0.9); r(3, -6 - k, 1, k * 2 + 1, 0xfff4d0, 0.9); }
+  },
+
+  // ── THE FIVE MARKERS ───────────────────────────────────────────────
+  paintMarkers() {
+    const art = this.cache.json.get('act1').objects;
+    MARKERS.forEach((m, idx) => {
+      const w = this._cartToWorld(m.x, m.y), g = this.add.graphics();
+      g._sortY = w.y; g._markerIdx = idx; g._mx = w.x; g._my = w.y;
+      g._stones = ['KNOT0', 'KNOT1'].map((k) => this._placeProp(k, art[k], art[k].x + w.x, art[k].y + w.y, w.y));
+      g._stones[1].setVisible(false);
+      this.markerGraphics.push(g);
+      this.objectLayer.add(g);
+    });
+    this._lightTown(true);                // these came after the village was lit
+  },
+
+  // ── THE VILLAGERS ──────────────────────────────────────────────────
+  // The old drawing stays underneath, hidden, so that every scene that
+  // moves or fades these people keeps working.
+  paintVillagers() {
+    const OTHER = { sweeper: 'sweeperB', carrier: 'carrierB' };
+    this._folk.forEach((a) => {
+      a.fig = this.makeFigure(a.id);
+      a.sprite.add(a.fig.c);
+      if (a.gfx) a.gfx.setVisible(false);
+      if (OTHER[a.id]) { a.fig2 = this.makeFigure(OTHER[a.id]); a.fig2.c.setVisible(false); a.sprite.add(a.fig2.c); }
+    });
+    if (this.dziadekSprite) {
+      const fig = this.makeFigure('jozef');
+      this.dziadekSprite.add(fig.c); this.dziadekGfx.setVisible(false);
+      this._actors.push({ sprite: this.dziadekSprite, fig, still: true, at: DZIADEK, talk: () => this._dziadekSpeaking });
+    }
+  },
+  _poseVillager(a, time, walking, { shy, hold, still }) {
+    const act = a.state === 'idle' && !a.order ? a.day.stops[a.stop].act : 'stand';
+    const talking = this.dialogueActive && a.name && a.name.test(this.dialogueSpeaker || '');
+    let fig = a.fig, who = a.id, f, dir = a.dir;
+    // the same person with something else in their hands is another picture
+    if (a.fig2) {
+      const second = a.id === 'sweeper' ? /bucket/.test(a.carry || '') : a.carry !== 'bundle';
+      fig = second ? a.fig2 : a.fig; who = second ? a.id + 'B' : a.id;
+      a.fig.c.setVisible(!second); a.fig2.c.setVisible(second);
+    }
+    const A = VILLAGE_ACTS[who] || {}, beat = (ms, n) => Math.floor(time / ms + a.id.length) % n;
+    const seated = SEATED.includes(act), busy = !shy && !hold && !still;
+    if (walking) f = FIG.walk + Math.floor(a.steps * 8) % 8;
+    else if (act === 'mend') {
+      dir = 1;
+      const up = hold || this._near(a) < 2.6;
+      f = still ? A.mend : up ? A.lookUp : (Math.floor(time / 700) % 40 > 33 ? A.light : A.mend + beat(420, 4));
+    } else if (act === 'sort') {
+      dir = 1;
+      const ib = isTimeWindow('dawn') || isTimeWindow('dusk') || gameState.iburActive;
+      f = ib ? A.ibbur : A.sort + (busy || this._martaSpeaking ? beat(430, 4) : 0);
+    } else if (A[act] && (busy || seated)) {
+      if (act === 'perch') dir = 1;
+      if (act === 'sit') dir = 0;
+      f = A[act] + (still ? 0 : beat(act === 'sweep' ? 190 : act === 'perch' ? 520 : 400, 4));
+    } else if (talking && A.speak) f = A.speak + beat(520, 4);
+    else f = still ? 0 : beat(1450, 2);
+    this.poseFigure(fig, dir, f);
+    this._lightFigure(fig, a.pos.x, a.pos.y);
+  },
+  _near(a) { return Math.hypot(this.playerCartX - a.pos.x, this.playerCartY - a.pos.y); },
+
+  // People who are moved about by a scene (Brel, the old man): their body
+  // follows whatever the scene does with them
+  addActor(sprite, who, more = {}) {
+    if (!this._paintedTown) return null;
+    const fig = this.makeFigure(who);
+    sprite.list.forEach((o) => o.setVisible(false));
+    sprite.add(fig.c);
+    const act = { sprite, fig, x: null, y: null, steps: 0, dir: 1, idleFor: 0, ...more };
+    this._actors.push(act);
+    return act;
+  },
+  _updateActors(time, dt) {
+    if (!this._actors) return;
+    this._actors = this._actors.filter((k) => k.sprite.scene);
+    for (const k of this._actors) {
+      if (!k.sprite.visible) continue;
+      const at = k.at ? { x: k.at.cartX, y: k.at.cartY } : k.sprite._cart || null;
+      if (k.still) {
+        const px = this.playerCartX - at.x, py = this.playerCartY - at.y, near = Math.hypot(px, py) < 4;
+        this.poseFigure(k.fig, near ? this._dir8(px, py) : 1, k.talk && k.talk() ? FIG.more + Math.floor(time / 600) % 4 : FIG.act + Math.floor(time / 700) % 4);
+      } else if (at) {
+        const dx = at.x - (k.x === null ? at.x : k.x), dy = at.y - (k.y === null ? at.y : k.y), d = Math.hypot(dx, dy);
+        k.x = at.x; k.y = at.y;
+        if (d > 0.0015) {
+          k.dir = this._dir8(dx, dy); k.steps += d; k.idleFor = 0;
+          this.poseFigure(k.fig, k.dir, FIG.walk + Math.floor(k.steps * 8 / 1.05) % 8);
+        } else {
+          k.idleFor += dt;
+          if (k.idleFor > 90) {
+            const until = (what) => k[what] && time < k[what];
+            this.poseFigure(k.fig, k.face === undefined ? k.dir : k.face, until('knock') ? FIG.knock + Math.floor(time / 150) % 4
+              : until('pin') ? FIG.more + Math.floor(time / 300) % 4
+                : k.idle ? k.idle + Math.floor(time / 300) % 4 : Math.floor(time / 1300) % 2);
+          }
+        }
+      }
+      if (at) this._lightFigure(k.fig, at.x, at.y);
+    }
+  },
+
+  // The mark on the traveller's hand: brighter with every vision, and out
+  // when the visions put it out
+  updateMarkGlow(time) {
+    if (!this._heroFig || !this._heroFig.c.scene) return;
+    if (!this._markGlow || !this._markGlow.scene) {
+      this._makeRadialTexture('lamp_grad', [
+        [0, 'rgba(255,214,140,0.55)'], [0.18, 'rgba(255,180,84,0.26)'],
+        [0.5, 'rgba(255,150,50,0.08)'], [1, 'rgba(255,140,40,0)'],
+      ]);
+      this._markGlow = this.add.image(0, 0, 'lamp_grad').setBlendMode(Phaser.BlendModes.ADD);
+      this._heroFig.c.add(this._markGlow);
+    }
+    const lv = this.handGlowLevel || 0, dir = Math.floor(this._heroFig.frame / FIG.perDir), a = dir * Math.PI / 4;
+    const hx = 0.05 * Math.cos(a) + 0.17 * Math.sin(a), hy = 0.05 * Math.sin(a) - 0.17 * Math.cos(a);   // where the right hand is
+    this._markGlow.setPosition((hx - hy) * 32, (hx + hy) * 16 - 0.42 * LIFT);
+    const boost = this._markProximityBoost || 0, pulse = 0.5 + 0.5 * Math.sin(time * 0.0016);
+    this._markGlow.setAlpha(lv < 0 ? 0 : Math.min(1, 0.30 + lv * 0.09 + pulse * 0.10 + boost * 0.3))
+      .setDisplaySize(26 + lv * 5 + boost * 14, 24 + lv * 5 + boost * 12);
   },
 });
 
@@ -15332,6 +16423,9 @@ class TravelScene extends Phaser.Scene {
     cam.setBackgroundColor(0x0a0a12);
     cam.fadeIn(500, 0, 0, 0);
 
+    this._bands = []; this._walker = null; this._strip = null;
+    if (this.textures.exists('road_day') && this.cache.json.exists('act2')) this._paintRoad(W, H);
+    else {
     // Ground band
     const road = this.add.graphics();
     road.fillStyle(0x241a10, 1); road.fillRect(0, H * 0.72, W, H * 0.28);
@@ -15342,7 +16436,6 @@ class TravelScene extends Phaser.Scene {
     road.fillRect(0, H * 0.88, W, 3);
 
     // Two parallax pine bands (drawn wider than screen, scrolled in update)
-    this._bands = [];
     [[0.45, 0x10160e, 0.030], [0.58, 0x182013, 0.055]].forEach(([yF, col, speed]) => {
       const band = this.add.graphics();
       const baseY = H * yF + 40;
@@ -15359,6 +16452,7 @@ class TravelScene extends Phaser.Scene {
     const px = W * 0.32, py = H * 0.79;
     this._walker = this.add.graphics();
     this._walkerPos = { x: px, y: py };
+    }
 
     // The travel line, italic, centred (the turned road speaks differently)
     if (this._turned) {
@@ -15368,15 +16462,15 @@ class TravelScene extends Phaser.Scene {
     if (this._line) {
       const line = this.add.text(W / 2, H * 0.22, this._line, {
         fontFamily: 'Georgia, serif', fontSize: '16px', fontStyle: 'italic',
-        color: '#c8b878',
-      }).setOrigin(0.5).setAlpha(0);
+        color: '#e0cf94', stroke: '#0a0e12', strokeThickness: 4, align: 'center', wordWrap: { width: W * 0.8 },
+      }).setOrigin(0.5).setAlpha(0).setDepth(20);
       line.setResolution(window.devicePixelRatio || 1);
-      this.tweens.add({ targets: line, alpha: 0.9, duration: 1200, delay: 800 });
+      this.tweens.add({ targets: line, alpha: 0.95, duration: 1200, delay: 800 });
     }
     // Destination whisper
     const dest = this.add.text(W / 2, H * 0.30, '— ' + this._toName + ' —', {
-      fontFamily: 'Georgia, serif', fontSize: '12px', color: '#6a5a40',
-    }).setOrigin(0.5).setAlpha(0);
+      fontFamily: 'Georgia, serif', fontSize: '13px', color: '#a8966a', stroke: '#0a0e12', strokeThickness: 4,
+    }).setOrigin(0.5).setAlpha(0).setDepth(20);
     dest.setResolution(window.devicePixelRatio || 1);
     this.tweens.add({ targets: dest, alpha: 0.8, duration: 1200, delay: 1600 });
 
@@ -15399,7 +16493,40 @@ class TravelScene extends Phaser.Scene {
     });
   }
 
+  // The painted road: one long picture that slides past the walker
+  _paintRoad(W, H) {
+    const Z = Math.max(W / 860, H / 455), east = this._to !== 'wyrdow';
+    const h = gameState.gameHour, night = h >= 20 || h < 5.5 ? 1 : h >= 17.5 ? (h - 17.5) / 2.5 : h < 7.5 ? (7.5 - h) / 2 : 0;
+    const c = this.add.container(0, H - 460 * Z).setScale(Z);
+    ['road_day', 'road_night'].forEach((k, i) => {
+      if (i && !night) return;
+      const { key, k: n } = this._crispArt(k);
+      c.add(this.add.image(0, 0, key).setOrigin(0, 0).setScale(1 / n).setFlipX(!east).setAlpha(i ? night : 1));
+    });
+    // the campfire off the road: seen, not entered
+    this._makeRadialTexture('lamp_grad', [
+      [0, 'rgba(255,214,140,0.55)'], [0.18, 'rgba(255,180,84,0.26)'],
+      [0.5, 'rgba(255,150,50,0.08)'], [1, 'rgba(255,140,40,0)'],
+    ]);
+    const fx = 680 + 7 * 45.25;
+    this._fire = this.add.image(east ? fx : 1360 - fx, 262, 'lamp_grad').setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(170, 130);
+    c.add(this._fire);
+    const fig = this.makeFigure('hero');
+    fig.pics[1].setAlpha(night);
+    fig.c.setScale(Z).setPosition(W * (east ? 0.34 : 0.66), H - 92 * Z);
+    this._strip = { c, Z, W, east, fig, span: 1360 * Z - W };
+    this._slide(0);
+  }
+  _slide(t) {
+    const s = this._strip, k = Math.min(1, t / 7600);
+    s.c.x = s.east ? -s.span * k : -s.span * (1 - k);
+    // his feet and the ground agree: one cycle of steps per 46 painted pixels
+    this.poseFigure(s.fig, s.east ? 7 : 3, FIG.walk + Math.floor(s.span * k / s.Z / 46 * 8) % 8);
+    this._fire.setAlpha(0.75 + 0.15 * Math.sin(t * 0.011) + 0.08 * Math.sin(t * 0.031));
+  }
+
   update(time, delta) {
+    if (this._strip) { this._slide(this._elapsed += delta); return; }
     // Pines drift right-to-left; the walker bobs in place
     for (const b of this._bands) {
       b.g.x -= b.speed * delta;
@@ -15429,6 +16556,9 @@ class TravelScene extends Phaser.Scene {
     w.fillCircle(p.x - 6 - stride * 2, p.y - 3 - bob, 5);
   }
 }
+
+// The road borrows the painter's tools from the town
+['_crispArt', '_makeRadialTexture', 'makeFigure', 'poseFigure'].forEach((m) => { TravelScene.prototype[m] = GameScene.prototype[m]; });
 
 // ─────────────────────────────────────────────────────────────────────
 // MAIN MENU SCENE — first scene the player sees
@@ -15470,6 +16600,7 @@ class MainMenuScene extends Phaser.Scene {
     });
     music.preload(this);
     sfx.preload(this);
+    preloadPaint(this);
   }
 
   create() {
@@ -15628,7 +16759,7 @@ class MainMenuScene extends Phaser.Scene {
 
     // ── AUDIO ─────────────────────────────────────────────────────
     // Both tracks loop on the menu — theme_awakening loops here only.
-    music.startAmbient(); // ambient at its natural target (we set 0.55 below)
+    music.startAmbient('wyrdow'); // ambient at its natural target (we set 0.55 below)
     music._ambientNaturalTarget = 0.55;
     music._recomputeAmbient(2000);
     // Force theme_awakening to loop on menu
@@ -15751,6 +16882,7 @@ class MainMenuScene extends Phaser.Scene {
       gameState.regencyFired = {};
       gameState.brelSceneFired = false;
       gameState.act1Complete = false;
+      gameState.act2Complete = false; gameState.beenToMiedzno = false;
       gameState.brelMode = 'neutral'; gameState.brelArrivalDelay = 0;
       gameState._noonBellRung = false;
       gameState.currentTown = 'wyrdow';

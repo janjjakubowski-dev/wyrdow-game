@@ -3,6 +3,7 @@
 Object.assign(GameScene.prototype, {
   updateInnSmoke(time, delta) {
     if (!this._innSmokeGfx) return;
+    const squares = this._paintedTown;
     this._innSmokeNextPuff -= delta;
     if (this._innSmokeNextPuff <= 0) {
       // Randomised spacing 3–8 seconds, tighter while the domovoi speaks
@@ -27,8 +28,16 @@ Object.assign(GameScene.prototype, {
       p.life -= 0.00025 * delta;
       if (p.life <= 0) { this._innSmoke.splice(i, 1); continue; }
       g.fillStyle(0x2a2420, p.life * 0.55);
-      g.fillCircle(p.x, p.y, p.r);
+      if (squares) {                                   // the same smoke as the other chimneys
+        const n = Math.round(p.r * 1.7), q = Math.max(1, Math.round(n / 4)), x = Math.round(p.x - n / 2), y = Math.round(p.y - n / 2);
+        g.fillRect(x + q, y, n - q * 2, n); g.fillRect(x, y + q, n, n - q * 2);
+      } else g.fillCircle(p.x, p.y, p.r);
     }
+  },
+  // A pen that draws nothing
+  _blankPen() {
+    const pen = new Proxy({}, { get: () => () => pen });
+    return pen;
   },
   // ── AMBIENT CREATURES ─────────────────────────────────────────────
   // Crow on the idol, wandering black cat, pecking chickens, shrine
@@ -112,8 +121,10 @@ Object.assign(GameScene.prototype, {
   },
   updateCreatures(time, delta) {
     if (!this.creatureGfx) return;
-    const g = this.creatureGfx;
-    g.clear();
+    const painted = this._paintedTown && this._makeAnimal;
+    // The behaviour below is shared; painted animals only skip its drawing
+    const g = painted ? (this._noDraw = this._noDraw || this._blankPen()) : this.creatureGfx;
+    this.creatureGfx.clear();
 
     const px = this.playerCartX, py = this.playerCartY;
     const woX = this.worldOffset.x, woY = this.worldOffset.y;
@@ -524,6 +535,7 @@ Object.assign(GameScene.prototype, {
       g.fillStyle(0x4a4a55, m.alpha);
       g.fillRect(mx, my, 1, 2);
     });
+    if (painted) this.drawPaintedCreatures(time);
   },
   // ── BABA ELŻBIETA ─────────────────────────────────────────────────
   // Hero-fidelity rebuild: broad, hunched matriarch of the Stitched
@@ -544,7 +556,7 @@ Object.assign(GameScene.prototype, {
     this.objectLayer.add(container);
     this.drawBabaFrame(0);
 
-    this.drawBabaBench();
+    if (!this._paintedTown) this.drawBabaBench();
   },
   // pose (optional): { step 0-3 while walking, back, act } from 12-game-routines
   drawBabaFrame(frame, pose = {}) {
@@ -949,6 +961,22 @@ Object.assign(GameScene.prototype, {
     const ex = iso.x + this.worldOffset.x;
     const ey = iso.y + this.worldOffset.y;
 
+    // (In the painted village his window, bench and stool are pictures)
+    if (!this._paintedTown) this._drawEzraShop(ex, ey);
+
+    const container = this.add.container(ex, ey);
+    const g = this.add.graphics();
+    container.add(g);
+    container._sortY = ey;
+    this.objectLayer.add(container);
+    this.ezraSprite = container;
+    this.ezraGfx = g;
+    this.ezraFrame = 0;
+    this.ezraFrameTimer = 0;
+
+    this.drawEzraFrame(0);
+  },
+  _drawEzraShop(ex, ey) {
     // Tiny workshop stoop behind him — a single weathered plank doorway.
     // Lives in the objectLayer with a _sortY just north of Ezra so it
     // depth-sorts BEHIND him (a fixed scene depth would paint over his
@@ -986,18 +1014,6 @@ Object.assign(GameScene.prototype, {
     left.setVisible(false);
     this.objectLayer.add(left);
     this.ezraBootsGfx = left;
-
-    const container = this.add.container(ex, ey);
-    const g = this.add.graphics();
-    container.add(g);
-    container._sortY = ey;
-    this.objectLayer.add(container);
-    this.ezraSprite = container;
-    this.ezraGfx = g;
-    this.ezraFrame = 0;
-    this.ezraFrameTimer = 0;
-
-    this.drawEzraFrame(0);
   },
   // Hero-fidelity rebuild: the cobbler at his stool, hunched over the
   // boots that have waited eleven years. Round cap, wire-frame glasses,
@@ -1154,6 +1170,20 @@ Object.assign(GameScene.prototype, {
     const mx = iso.x + this.worldOffset.x;
     const my = iso.y + this.worldOffset.y;
 
+    if (!this._paintedTown) this._drawMartaShed(mx, my);
+
+    const container = this.add.container(mx, my);
+    const g = this.add.graphics();
+    container.add(g);
+    container._sortY = my;
+    this.objectLayer.add(container);
+    this.martaSprite = container;
+    this.martaGfx = g;
+    this.martaBreathPhase = 0;
+
+    this.drawMartaFrame('marta', 0);
+  },
+  _drawMartaShed(mx, my) {
     // Drying shed behind her — a small lean-to with hanging herb bundles
     const shed = this.add.graphics();
     shed.fillStyle(0x2a1c14, 1); shed.fillRect(mx - 16, my - 40, 32, 24);
@@ -1194,17 +1224,6 @@ Object.assign(GameScene.prototype, {
     table.fillRect(mx + 14, my - 6, 4, 1);
     table._sortY = my + 4;
     this.objectLayer.add(table);
-
-    const container = this.add.container(mx, my);
-    const g = this.add.graphics();
-    container.add(g);
-    container._sortY = my;
-    this.objectLayer.add(container);
-    this.martaSprite = container;
-    this.martaGfx = g;
-    this.martaBreathPhase = 0;
-
-    this.drawMartaFrame('marta', 0);
   },
   // Hero-fidelity rebuild. Daytime Marta: russet dress, orange-red
   // headscarf, hands sorting herbs — one arm rises with the breath.
@@ -1462,6 +1481,7 @@ Object.assign(GameScene.prototype, {
     tree.beginPath(); tree.moveTo(dx + 4,  dy - 26); tree.lineTo(dx - 6, dy - 28); tree.strokePath();
     tree._sortY = dy - 8;
     this.objectLayer.add(tree);
+    if (this._paintedTown) tree.clear();                 // the dead tree is painted, and was always there
 
     const container = this.add.container(dx, dy);
     const g = this.add.graphics();
@@ -1709,6 +1729,11 @@ Object.assign(GameScene.prototype, {
     container.add(this.playerGfx);
     this.playerSprite = container;
     this.objectLayer.add(this.playerSprite);
+    // In the painted world the traveller is painted too
+    if (this.town.painted && this.hasPaint()) {
+      this._heroFig = this.makeFigure('hero');
+      container.add(this._heroFig.c);
+    }
 
     this.drawPlayerFrame(0, 'se');
 
@@ -1752,6 +1777,7 @@ Object.assign(GameScene.prototype, {
   // ne=east(right profile), sw=west(left profile).
   // Walk cycle: 4 frames driven by `bob`. Idle: 2-frame breathing.
   drawPlayerFrame(bob, facing) {
+    if (this._heroFig) { this._poseHero(bob, facing); return; }
     const g = this.playerGfx;
     g.clear();
 
@@ -2066,8 +2092,9 @@ Object.assign(GameScene.prototype, {
   updatePlayerPosition() {
     const iso = cartToIso(this.playerCartX, this.playerCartY);
     this.playerSprite.x = iso.x + this.worldOffset.x + (this.playerFxOffsetX || 0);
-    this.playerSprite.y = iso.y + this.worldOffset.y + (this.playerFxOffsetY || 0);
-    this.playerSprite._sortY = this.playerSprite.y;
+    const lift = this._liftPx(this.playerCartX, this.playerCartY);
+    this.playerSprite.y = iso.y + this.worldOffset.y + (this.playerFxOffsetY || 0) - lift;
+    this.playerSprite._sortY = this.playerSprite.y + lift;
   },
   // ── ZUZKA: auto-approach the player on their first village entry ──
   checkZuzkaAutoApproach() {

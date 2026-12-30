@@ -8,6 +8,8 @@ const ambientAudio = new AmbientAudio();
 // All tracks are gated behind the player's first keypress (handled by
 // GameScene which calls ambientAudio.init() — we piggyback on the same
 // gesture by deferring playback until music.unlock() is called).
+// Add 'miedzno_theme' here once assets/music/miedzno_theme.mp3 exists
+const TOWN_TRACKS_READY = [];
 class MusicManager {
   constructor() {
     this.scene = null;            // last scene that registered the manager
@@ -21,7 +23,11 @@ class MusicManager {
       crossroads_quest:   0.10,
       vision_theme:       0.80,
       poludnica_theme:    0.90,
+      miedzno_theme:      0.65,
     };
+    // A town's own tune. Until its file is in assets/music and named in
+    // TOWN_TRACKS_READY below, the town borrows Wyrdów's.
+    this.townBeds = { miedzno: 'miedzno_theme' };
     // Active duck requests (lowest target wins for ambient)
     this._duckRequests = new Set();
     this._ambientNaturalTarget = 0.65;
@@ -42,6 +48,7 @@ class MusicManager {
       'crossroads_quest',
       'vision_theme',
       'poludnica_theme',
+      ...TOWN_TRACKS_READY,
     ];
     for (const f of files) {
       try { scene.load.audio(f, base + f + '.mp3'); } catch (e) {}
@@ -119,7 +126,8 @@ class MusicManager {
   _stopAfterFade(key, ms) {
     const s = this.sounds[key]; if (!s) return;
     this._tweenTo(key, 0, ms);
-    setTimeout(() => { try { if (s.isPlaying) s.stop(); } catch (e) {} }, ms + 60);
+    // (unless somebody has asked for it again in the meantime)
+    setTimeout(() => { try { if (s.isPlaying && !s._natural) s.stop(); } catch (e) {} }, ms + 60);
   }
 
   // ── ambient ducking (multi-source, lowest target wins) ──────────
@@ -130,7 +138,7 @@ class MusicManager {
     for (const r of this._duckRequests) target = Math.min(target, r);
     // Natural ambient target is the lowest legacy duck request. The
     // priority stack layers on top of this via _applyAll.
-    const s = this.sounds['wyrdow_ambient'];
+    const s = this.sounds[this._bedNow || 'wyrdow_ambient'];
     if (s) s._natural = target;
     this._applyAll(ms);
   }
@@ -215,13 +223,21 @@ class MusicManager {
   }
 
   // ── trigger API ─────────────────────────────────────────────────
-  startAmbient() {
+  // The tune under everything: the town's own if there is one
+  _bedFor(town) {
+    const own = this.townBeds[town];
+    return own && this.sounds[own] ? own : 'wyrdow_ambient';
+  }
+  startAmbient(town = townKeyOf()) {
     this._gated(() => {
-      const s = this._start('wyrdow_ambient', { loop: true });
-      if (s) this._tweenTo('wyrdow_ambient', this._ambientNaturalTarget, 2500);
+      const bed = this._bedFor(town);
+      if (this._bedNow && this._bedNow !== bed) this._stopAfterFade(this._bedNow, 1800);
+      this._bedNow = bed;
+      const s = this._start(bed, { loop: true });
+      if (s) this._tweenTo(bed, this._ambientNaturalTarget, 2500);
     });
   }
-  stopAmbient(ms = 2000) { this._gated(() => this._stopAfterFade('wyrdow_ambient', ms)); }
+  stopAmbient(ms = 2000) { this._gated(() => this._stopAfterFade(this._bedNow || 'wyrdow_ambient', ms)); }
 
   playAwakening(volume = 0.40, fadeOutMs = null) {
     this._gated(() => {

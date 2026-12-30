@@ -171,6 +171,7 @@ Object.assign(GameScene.prototype, {
   showDialogueLine() {
     const cam = this.cameras.main;
     const entry = this.dialogueLines[this.dialogueIndex];
+    if (this._lineHook) this._lineHook(this.dialogueIndex, typeof entry === 'string' ? entry : '');
 
     // ── CHOICE PROMPT ─────────────────────────────────────────────
     if (entry && typeof entry === 'object' && entry.type === 'choice') {
@@ -464,6 +465,8 @@ Object.assign(GameScene.prototype, {
       : /Dziadek|Józef/.test(name) ? 'dziadek'
       : /Brel|Officer/.test(name) ? 'brel'
       : null;
+    if (this._engraving) this._engraving.setVisible(false);
+    if (this._showEngraving && this._showEngraving(name)) return;
     if (!key) { if (this._portraitC) this._portraitC.setVisible(false); return; }
 
     const cam = this.cameras.main;
@@ -687,6 +690,7 @@ Object.assign(GameScene.prototype, {
   closeDialogue() {
     this.dialogueActive = false;
     if (this._portraitC) this._portraitC.setVisible(false);
+    if (this._engraving) this._engraving.setVisible(false);
     this.choiceActive = false;
     if (typeof music !== 'undefined' && /Baba/.test(this.dialogueSpeaker || '')) {
       music.stopBaba();
@@ -839,6 +843,9 @@ Object.assign(GameScene.prototype, {
     // sets act=2 immediately, which used to serve Act 2 farewell content
     // in the very next conversation of Act 1.
     if (gameState.act >= 2 && gameState.act1Complete) {
+      // She says "you came back" to someone who has been away
+      const been = gameState.beenToMiedzno || Object.keys(gameState.miedznoState.met || {}).length > 0;
+      if (!been && !gameState.hasBurntBraid) return { lines: BABA_DIALOGUE.act2_beforeRoad, onClose: null };
       if (!gameState.hasBurntBraid) {
         return {
           lines: BABA_DIALOGUE.act2_firstReturn,

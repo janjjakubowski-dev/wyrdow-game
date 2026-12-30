@@ -127,6 +127,11 @@ Object.assign(GameScene.prototype, {
     const mg = this.markerGraphics[idx];
     if (!mg) return;
     const px = mg._mx, py = mg._my;
+    if (mg._stones) {                                    // painted: the stone with the knot on it
+      mg._stones[0].setVisible(false); mg._stones[1].setVisible(true);
+      this.transitionMarkerGlowToAmber(mg);
+      return;
+    }
     mg.clear();
 
     // Glowing base stone
@@ -962,6 +967,7 @@ Object.assign(GameScene.prototype, {
     g.beginPath(); g.moveTo(-1.5, -20); g.lineTo(1.5, -20); g.strokePath();
 
     officer.add([shadow, legs, g]);
+    this._brelBody = this.addActor(officer, 'brel', { idle: FIG.act });
     officer._sortY = oy;
     officer.setAlpha(0);
     this.focusCamera({ follow: officer, dy: -14, zoom: 1.15 });
@@ -1047,7 +1053,8 @@ Object.assign(GameScene.prototype, {
       onDone: () => {
         // Pin the notice to the idol's post, at reading height
         const nx = scene.idolScreenX;
-        const ny = scene.idolScreenY - 14;
+        const ny = scene.idolScreenY - (scene._paintedTown ? 44 : 14);
+        if (scene._brelBody) { scene._brelBody.pin = scene.time.now + 1500; scene._brelBody.face = 5; }
         const notice = scene.add.graphics();
         notice.fillStyle(0xf4f0e8, 1);
         notice.fillRect(-7, -9, 14, 12);
@@ -1297,6 +1304,7 @@ Object.assign(GameScene.prototype, {
     this._brelThemeOsc = null;
   },
   playKnockSFX() {
+    if (this._brelBody) { this._brelBody.knock = this.time.now + 620; this._brelBody.face = undefined; }
     try { sfx.play('knock_brel'); } catch (e) {}
     if (!ambientAudio.ctx) return;
     const ctx = ambientAudio.ctx;
@@ -1372,6 +1380,7 @@ Object.assign(GameScene.prototype, {
       g.rotation = moving ? Math.sin(phase) * 0.05 : 0;
     };
     this.objectLayer.add(c);
+    this.addActor(c, 'oldman');
     return c;
   },
   drawIdolEyes(open) {
@@ -1379,7 +1388,7 @@ Object.assign(GameScene.prototype, {
       this.idolEyesGfx = this.add.graphics();
       // (they used to open near its feet — nobody saw, it was off camera)
       this.idolEyesGfx.x = this.idolScreenX;
-      this.idolEyesGfx.y = this.idolScreenY - 65;
+      this.idolEyesGfx.y = this.idolScreenY - (this._paintedTown ? IDOL_FACE : 65);
       this.idolEyesGfx._sortY = this.idolEyesGfx.y + 1000;
       this.objectLayer.add(this.idolEyesGfx);
     }

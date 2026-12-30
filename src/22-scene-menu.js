@@ -35,6 +35,7 @@ class MainMenuScene extends Phaser.Scene {
     });
     music.preload(this);
     sfx.preload(this);
+    preloadPaint(this);
   }
 
   create() {
@@ -193,7 +194,7 @@ class MainMenuScene extends Phaser.Scene {
 
     // ── AUDIO ─────────────────────────────────────────────────────
     // Both tracks loop on the menu — theme_awakening loops here only.
-    music.startAmbient(); // ambient at its natural target (we set 0.55 below)
+    music.startAmbient('wyrdow'); // ambient at its natural target (we set 0.55 below)
     music._ambientNaturalTarget = 0.55;
     music._recomputeAmbient(2000);
     // Force theme_awakening to loop on menu
@@ -316,6 +317,7 @@ class MainMenuScene extends Phaser.Scene {
       gameState.regencyFired = {};
       gameState.brelSceneFired = false;
       gameState.act1Complete = false;
+      gameState.act2Complete = false; gameState.beenToMiedzno = false;
       gameState.brelMode = 'neutral'; gameState.brelArrivalDelay = 0;
       gameState._noonBellRung = false;
       gameState.currentTown = 'wyrdow';
