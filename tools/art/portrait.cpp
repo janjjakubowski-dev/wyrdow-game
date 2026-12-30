@@ -1,6 +1,7 @@
 // Seven faces for the woodcuts: sculpted here, engraved in portrait.py
 #define PS 1.02f
 #include "engine_p.h"
+int tagOf(int m,V){return m;}
 typedef unsigned long long U; U VIS=1,OCC=1; std::vector<Light> LIGHTS; bool SPR=false;
 static const V R_=norm(V(1,-1,0)),F_=VIEW,U_=norm(V(-1,-1,2.4495f));
 static const V C0(0,0,3);

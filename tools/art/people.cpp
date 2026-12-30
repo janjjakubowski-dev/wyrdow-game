@@ -1,5 +1,6 @@
 // The people of Act 2: one articulated figure, dressed eleven ways.
 #include "engine.h"
+int tagOf(int m,V){return m;}
 typedef unsigned long long U; U VIS=1,OCC=1; std::vector<Light> LIGHTS; bool SPR=false; V MOON=norm(V(-.42f,.62f,.78f));
 enum{P_SKIN,P_HAIR,P_TOP,P_TOP2,P_LEG,P_BOOT,P_HAT,P_HAT2,P_APRON,P_LINEN,P_PROP,P_PROP2,P_PAPER,P_METAL,P_GLOW,P_SASH,P_DARKM,P_BEARD,P_BREAD,P_SHADOWLESS};
 enum{HERO,SRULIK,GOLDA,CYLA,HANA,MENDEL,VOSK,PIN,MINER,WOMAN,MINER2,BABA,ZUZKA,EZRA,MARTA,SWEEP,SWEEPB,CARRY,CARRYB,SKYW,JOZEF,BREL,OLDM,NCH};
@@ -187,6 +188,11 @@ static Mat material0(int m,V w,V n){const Look&L=LK[CHR];Mat M;F S=L.h;V p((w.x*
  case P_GLOW:M.a=V(.5f,.35f,.15f);M.e=CHR==HERO?V(1.7f,.82f,.20f):CHR==ZUZKA?V(1.2f,.95f,.40f)*(.35f+1.5f*smooth(.55f,.75f,vnoise(p*30.f))):V(2.4f,1.3f,.38f);return M;case P_BREAD:M.a=hex(0xc48a4a);return M;case P_DARKM:M.a=hex(0x2a1c14);return M;}
  return M;}
 int main(int c,char**v){ // out ss : every character, 8 directions, 22 frames
+ if(getenv("VIEWP")){ // one figure, seen by the eye-level camera: px,py,facing x,facing y,character,mode,phase | camera as in town.cpp
+  F E[8]={0},Q[7]={0};auto rd=[](const char*n,F*o,int k){char b[200];strcpy(b,getenv(n));int i=0;for(char*t=strtok(b,",");t&&i<k;t=strtok(0,","))o[i++]=atof(t);};rd("CAM",E,7);rd("VIEWP",Q,7);V at(Q[0],Q[1],0);
+  lookAt(V(E[0],E[1],E[2])-at,V(E[3],E[4],E[5])-at,E[6]);FARZ=30;if(getenv("SUN")){F a[3];rd("SUN",a,3);MOON=norm(V(a[0],a[1],a[2]));}CHR=(int)Q[4];MODE=(int)Q[5];PH=Q[6];F l=hypotf(Q[2],Q[3]);CA=Q[2]/l;SA=Q[3]/l;pose();SPR=true;
+  V Fi(2.6f,.95f,.25f);LIGHTS.push_back({V(12.55f,10.45f,1.15f)-at,Fi*1.3f,9});LIGHTS.push_back({V(10.45f,12.55f,1.15f)-at,Fi*1.3f,9});V h=PO.haR;LIGHTS.push_back({V((h.x*CA-h.y*SA),h.x*SA+h.y*CA,h.z),V(2.2f,1.05f,.25f),.55f});
+  render(v[1],atoi(v[2]),atoi(v[3]),atoi(v[4]),atoi(v[5]),atoi(v[6]),2);return 0;}
  int ss=atoi(v[2]);const int FW=48,FH=60;int one=c>3?atoi(v[3]):-1;struct Fr{int mode;F ph;};std::vector<Fr> fr;for(int i=0;i<2;i++)fr.push_back({0,(F)(i?-1.57f:1.57f)});for(int i=0;i<8;i++)fr.push_back({1,i*6.28318f/8});for(int i=0;i<4;i++)fr.push_back({2,i*6.28318f/4+.4f});for(int i=0;i<4;i++)fr.push_back({3,i*6.28318f/4+.2f});if(one>=BABA)for(int i=0;i<4;i++)fr.push_back({4,i*6.28318f/4+.3f});
  int NF=fr.size();for(int k=0;k<NCH;k++){if(one>=0&&k!=one)continue;CHR=k;LIGHTS.clear();std::vector<F> buf((size_t)FW*NF*FH*8*CH);
   for(int d=0;d<8;d++){DIRA=d*3.14159265f/4;CA=cosf(DIRA);SA=sinf(DIRA);for(int f=0;f<NF;f++){MODE=fr[f].mode;PH=fr[f].ph;pose();LIGHTS.clear();

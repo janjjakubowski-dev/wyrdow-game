@@ -15495,6 +15495,7 @@ class OpeningScene extends Phaser.Scene {
   preload() {
     music.preload(this);
     sfx.preload(this);
+    preloadOpening(this);
   }
 
   create() {
@@ -15503,893 +15504,221 @@ class OpeningScene extends Phaser.Scene {
     this.input.keyboard.on('keydown', () => { music.unlock(); sfx.unlock(); }, { once: false });
     // M — global music + sfx mute toggle (does not affect procedural ambience)
     this.input.keyboard.on('keydown-M', () => { music.toggleMute(); sfx.toggleMute(); });
-    const cam = this.cameras.main;
-    const W = cam.width, H = cam.height;
-    cam.setBackgroundColor(0x000000);
+    this.cameras.main.setBackgroundColor(0x000000);
 
     // Stage 1 — black hold + audio
     ambientAudio.startAwakeningAmbience();
 
-    // ── Rich close-up ground scene ────────────────────────────────
-    // Ground occupies bottom ~35% of the screen.
-    const groundTop = H * 0.65;
-    const groundH = H - groundTop;
-    const ground = this.add.graphics().setAlpha(0);
-
-    // Tiny seeded RNG so the ground is the same every play
-    let _seed = 9173;
-    const rnd = () => { _seed = (_seed * 9301 + 49297) % 233280; return _seed / 233280; };
-
-    // ── SKY: faint vertical gradient + stars + horizon mist ────────
-    // The sky sits behind everything else so it's drawn first.
-    const sky = this.add.graphics().setDepth(-12);
-    // Gradient — pure black at the top, extremely dark blue-black at horizon.
-    // We bake it as a series of 1px-tall horizontal slabs.
-    const skyTopY = 0;
-    const skyBotY = Math.floor(H * 0.65);
-    const skySteps = 64;
-    for (let i = 0; i < skySteps; i++) {
-      const t = i / (skySteps - 1);
-      // Lerp from #000000 to #050810
-      const r = Math.round(0 + t * 5);
-      const gC = Math.round(0 + t * 8);
-      const b = Math.round(0 + t * 16);
-      const col = (r << 16) | (gC << 8) | b;
-      const y0 = Math.floor(skyTopY + t * (skyBotY - skyTopY));
-      const y1 = Math.floor(skyTopY + ((i + 1) / (skySteps - 1)) * (skyBotY - skyTopY));
-      sky.fillStyle(col, 1);
-      sky.fillRect(0, y0, W, Math.max(1, y1 - y0));
-    }
-    // Stars — 25–35, weighted toward upper portion of sky.
-    const starCount = 25 + Math.floor(rnd() * 11);
-    for (let i = 0; i < starCount; i++) {
-      // Bias upward — square the random value
-      const ty = rnd() * rnd();
-      const sy = Math.floor(ty * (skyBotY * 0.78));
-      const sx = Math.floor(rnd() * W);
-      const r = rnd();
-      if (r < 0.12) {
-        // 2x2 slightly blue-tinted brighter star
-        sky.fillStyle(0xc8d8ff, 0.5);
-        sky.fillRect(sx, sy, 2, 2);
-      } else if (r < 0.30) {
-        // brighter single pixel
-        sky.fillStyle(0xffffff, 0.7);
-        sky.fillRect(sx, sy, 1, 1);
-      } else {
-        // faint single pixel
-        sky.fillStyle(0xffffff, 0.4);
-        sky.fillRect(sx, sy, 1, 1);
-      }
-    }
-    // Horizon haze — 3-4 px band of dark green-grey just above the grass line
-    sky.fillStyle(0x0a1208, 0.30);
-    sky.fillRect(0, skyBotY - 4, W, 4);
-    sky.fillStyle(0x0a1208, 0.18);
-    sky.fillRect(0, skyBotY - 6, W, 2);
-    this._awakeningSky = sky;
-
-    // ── Base earth: 6 brown tones in COMPLETELY irregular organic patches.
-    // The base wash is the second-darkest tone so individual patches read
-    // either as shadow or highlight against it.
-    ground.fillStyle(0x2a1a0e, 1);
-    ground.fillRect(0, groundTop, W, groundH);
-    // 6 distinct earth tones — near-black soil → pale sandy ochre
-    const earthTones = [0x1a1008, 0x2a1a0e, 0x3d2410, 0x4a2e18, 0x6b4020, 0x8b6040];
-    // Track the dominant tone of each cell so adjacent patches don't repeat.
-    const cellSize = 18;
-    const cellsX = Math.ceil(W / cellSize) + 2;
-    const cellsY = Math.ceil(groundH / cellSize) + 2;
-    const cellTone = new Array(cellsX * cellsY).fill(-1);
-    const idx = (cx, cy) => cy * cellsX + cx;
-    // ~340 patches — denser, varied size, irregular shapes
-    for (let i = 0; i < 340; i++) {
-      const px2 = Math.floor(rnd() * W);
-      const py2 = Math.floor(groundTop + 4 + rnd() * (groundH - 8));
-      // Pick a tone that isn't the same as the cell's previous tone
-      const cx = Math.floor(px2 / cellSize);
-      const cy = Math.floor((py2 - groundTop) / cellSize);
-      let toneIdx;
-      let attempts = 0;
-      do {
-        toneIdx = Math.floor(rnd() * 6);
-        attempts++;
-      } while (attempts < 4 && cellTone[idx(cx, cy)] === toneIdx);
-      cellTone[idx(cx, cy)] = toneIdx;
-      const tone = earthTones[toneIdx];
-      // Irregular shape: blob with per-row varying widths and random insets
-      const pw = 4 + Math.floor(rnd() * 28);   // wider range — some narrow some wide
-      const ph = 2 + Math.floor(rnd() * 12);
-      const alpha = 0.45 + rnd() * 0.45;
-      ground.fillStyle(tone, alpha);
-      let curW = pw;
-      for (let yy = 0; yy < ph; yy++) {
-        // Per-row organic wobble — width drifts up and down each row
-        curW += Math.round((rnd() - 0.5) * 3);
-        if (curW < 2) curW = 2;
-        if (curW > pw + 5) curW = pw + 5;
-        const insetL = Math.floor(rnd() * 3);
-        const insetR = Math.floor(rnd() * 3);
-        ground.fillRect(px2 + insetL, py2 + yy, curW - insetL - insetR, 1);
-      }
-    }
-    // A second sparse pass of the lightest sandy ochre — barely-visible warm flecks
-    for (let i = 0; i < 90; i++) {
-      const x = Math.floor(rnd() * W);
-      const y = Math.floor(groundTop + 6 + rnd() * (groundH - 12));
-      ground.fillStyle(0x8b6040, 0.35 + rnd() * 0.25);
-      ground.fillRect(x, y, 2 + Math.floor(rnd() * 4), 1);
-    }
-    // Fine soil speckle
-    for (let i = 0; i < 520; i++) {
-      const x = rnd() * W;
-      const y = groundTop + 6 + rnd() * (groundH - 6);
-      const t = rnd();
-      if (t < 0.5)      ground.fillStyle(0x140c04, 0.85);
-      else if (t < 0.8) ground.fillStyle(0x4a3620, 0.7);
-      else              ground.fillStyle(0x5a4022, 0.6);
-      ground.fillRect(x, y, 1, 1);
-    }
-
-    // ── Blurred dirt road edge at the very top of the ground ──────
-    // Slightly lighter ochre strip ~18px tall with soft irregular bottom edge.
-    const roadBaseY = groundTop;
-    const roadH = 18;
-    // Per-column height noise for the bottom edge
-    const roadEdge = [];
-    for (let x = 0; x < W; x++) {
-      roadEdge[x] = Math.floor(
-        Math.sin(x * 0.035) * 2 + Math.sin(x * 0.11) * 1.4 + rnd() * 2
-      );
-    }
-    for (let x = 0; x < W; x++) {
-      const h = roadH + roadEdge[x];
-      // road body — slightly lighter ochre
-      for (let yy = 0; yy < h; yy++) {
-        // gradient: lighter at top, blending into earth at bottom
-        const t = yy / h;
-        const a = 0.55 - t * 0.4;
-        ground.fillStyle(0x7a5a2c, a);
-        ground.fillRect(x, roadBaseY - h + yy, 1, 1);
-      }
-      // soft bleed line just below the bottom edge
-      ground.fillStyle(0x5a4220, 0.35);
-      ground.fillRect(x, roadBaseY + (roadEdge[x] > 0 ? 0 : 1), 1, 1);
-    }
-    // Road dust highlight
-    for (let i = 0; i < 30; i++) {
-      const x = rnd() * W;
-      const y = roadBaseY - roadH + 2 + rnd() * (roadH - 6);
-      ground.fillStyle(0x9a7a40, 0.5);
-      ground.fillRect(x, y, 1 + Math.floor(rnd() * 2), 1);
-    }
-
-    // ── Small stones (3x2 grey-brown irregular shapes) ────────────
-    for (let i = 0; i < 8; i++) {
-      const x = 20 + rnd() * (W - 40);
-      const y = groundTop + 10 + rnd() * (groundH - 16);
-      ground.fillStyle(0x6a5a44, 0.95);
-      ground.fillRect(x, y, 3, 2);
-      ground.fillStyle(0x4a3a26, 0.95);
-      ground.fillRect(x + 2, y + 1, 1, 1);
-      ground.fillStyle(0x8a7a5a, 0.9);
-      ground.fillRect(x, y, 1, 1);
-    }
-
-    // ── Small lighter pebbles (2x2 grey dots) ─────────────────────
-    for (let i = 0; i < 10; i++) {
-      const x = rnd() * W;
-      const y = groundTop + 8 + rnd() * (groundH - 12);
-      ground.fillStyle(0x7a6a50, 0.9);
-      ground.fillRect(x, y, 2, 2);
-      ground.fillStyle(0x9a8a6c, 0.9);
-      ground.fillRect(x, y, 1, 1);
-    }
-
-    // ── Soil cracks: thin 1px dark lines, irregular short segments
-    for (let i = 0; i < 5; i++) {
-      const x0 = rnd() * W;
-      const y0 = groundTop + 12 + rnd() * (groundH - 20);
-      const len = 6 + Math.floor(rnd() * 14);
-      const angle = (rnd() - 0.5) * 1.6;
-      ground.fillStyle(0x0a0604, 0.9);
-      let cx2 = x0, cy2 = y0;
-      for (let s = 0; s < len; s++) {
-        ground.fillRect(Math.floor(cx2), Math.floor(cy2), 1, 1);
-        cx2 += Math.cos(angle) + (rnd() - 0.5) * 0.4;
-        cy2 += Math.sin(angle) + (rnd() - 0.5) * 0.4;
-      }
-    }
-
-    // ── Bare root fragments: thin dark curved lines ───────────────
-    for (let i = 0; i < 3; i++) {
-      const x0 = rnd() * W;
-      const y0 = groundTop + 4 + rnd() * 8; // near surface
-      const len = 14 + Math.floor(rnd() * 10);
-      ground.fillStyle(0x1c1208, 1);
-      let cx2 = x0, cy2 = y0;
-      let dir = (rnd() - 0.5) * 0.8;
-      for (let s = 0; s < len; s++) {
-        ground.fillRect(Math.floor(cx2), Math.floor(cy2), 1, 1);
-        // slight thickness on alternating pixels
-        if (s % 3 === 0) ground.fillRect(Math.floor(cx2), Math.floor(cy2) + 1, 1, 1);
-        cx2 += 1 + (rnd() - 0.5) * 0.3;
-        cy2 += dir;
-        dir += (rnd() - 0.5) * 0.25;
-        dir = Math.max(-1, Math.min(1, dir));
-      }
-    }
-
-    // ── Three-layer grass silhouette ───────────────────────────────
-    // Layer order: background (dense, short, very dark) → middle (medium,
-    // dark, some gaps) → foreground (sparse, taller, lighter, individual).
-    // The combined silhouette rises and falls irregularly with grouped
-    // clumps and clear gaps between groups.
-    const grassBaseY = groundTop;
-
-    // Background — very dark, dense, short blades
-    for (let x = 0; x < W; x += 1) {
-      if (rnd() > 0.65) continue; // very dense
-      const bh = 6 + Math.floor(rnd() * 5); // 6..10
-      const lean = (rnd() - 0.5) * 1.5;
-      ground.fillStyle(0x1a3010, 1);
-      for (let yy = 0; yy < bh; yy++) {
-        const t = yy / bh;
-        const ox = t * lean;
-        ground.fillRect(Math.floor(x + ox), grassBaseY - yy, 1, 1);
-      }
-    }
-
-    // Middle — medium dark, 10-18 px, slightly less dense, some gaps
-    let gap = 0;
-    for (let x = 0; x < W; x += 1) {
-      if (gap > 0) { gap--; continue; }
-      // Occasionally open a clear gap (1-4 px) to expose the background
-      if (rnd() < 0.04) { gap = 1 + Math.floor(rnd() * 4); continue; }
-      if (rnd() > 0.42) continue;
-      const bh = 10 + Math.floor(rnd() * 9); // 10..18
-      const lean = (rnd() - 0.5) * 2.4;
-      ground.fillStyle(0x2a4a18, 1);
-      for (let yy = 0; yy < bh; yy++) {
-        const t = yy / bh;
-        const ox = t * lean;
-        ground.fillRect(Math.floor(x + ox), grassBaseY - yy, 1, 1);
-      }
-      // Occasional brighter tip
-      if (rnd() < 0.25) {
-        ground.fillStyle(0x4a7028, 0.75);
-        ground.fillRect(Math.floor(x + lean), grassBaseY - bh, 1, 1);
-      }
-    }
-
-    // Foreground — taller, lighter, sparse, individual blades clearly distinguishable
-    for (let x = 0; x < W; x += 1) {
-      if (rnd() > 0.18) continue; // sparse
-      const bh = 18 + Math.floor(rnd() * 13); // 18..30
-      const lean = (rnd() - 0.5) * 4;
-      ground.fillStyle(0x3a5a20, 1);
-      for (let yy = 0; yy < bh; yy++) {
-        const t = yy / bh;
-        const ox = t * lean;
-        ground.fillRect(Math.floor(x + ox), grassBaseY - yy, 1, 1);
-      }
-      // Lighter tip on most foreground blades
-      ground.fillStyle(0x4a7028, 1);
-      ground.fillRect(Math.floor(x + lean), grassBaseY - bh, 1, 1);
-      ground.fillStyle(0x4a7028, 0.6);
-      ground.fillRect(Math.floor(x + lean), grassBaseY - bh + 1, 1, 1);
-    }
-
-    // Grouped foreground clumps — 3-4 blades close together with varied heights
-    for (let c = 0; c < 14; c++) {
-      const cxg = rnd() * W;
-      const blades = 3 + Math.floor(rnd() * 2);
-      for (let b = 0; b < blades; b++) {
-        const bh = 18 + Math.floor(rnd() * 14);
-        const ox0 = b - blades / 2;
-        const lean = (rnd() - 0.5) * 2.5;
-        ground.fillStyle(0x2a4a18, 1);
-        for (let yy = 0; yy < bh; yy++) {
-          const t = yy / bh;
-          ground.fillRect(Math.floor(cxg + ox0 + t * lean), grassBaseY - yy, 1, 1);
-        }
-        ground.fillStyle(0x4a7028, 1);
-        ground.fillRect(Math.floor(cxg + ox0 + lean), grassBaseY - bh, 1, 1);
-      }
-    }
-
-    // ── Foreground grass blades (close to camera, larger, soft edges)
-    const fgBlades = [
-      { x: W * 0.07, h: 22, lean:  3, col: 0x1a2610 },
-      { x: W * 0.16, h: 18, lean: -2, col: 0x223018 },
-      { x: W * 0.27, h: 25, lean:  4, col: 0x1c2812 },
-      { x: W * 0.74, h: 20, lean: -3, col: 0x223018 },
-      { x: W * 0.86, h: 24, lean:  2, col: 0x1a2610 },
-      { x: W * 0.95, h: 17, lean: -4, col: 0x243218 },
-    ];
-    fgBlades.forEach(b => {
-      const baseY = H - 4;
-      for (let yy = 0; yy < b.h; yy++) {
-        const t = yy / b.h;
-        const ox = t * b.lean;
-        // 2px wide at base tapering to 1 at tip
-        const w = t < 0.7 ? 2 : 1;
-        ground.fillStyle(b.col, 1);
-        ground.fillRect(b.x + ox, baseY - yy, w, 1);
-        // soft blur edge — faint pixel left/right
-        ground.fillStyle(b.col, 0.35);
-        ground.fillRect(b.x + ox - 1, baseY - yy, 1, 1);
-        ground.fillRect(b.x + ox + w, baseY - yy, 1, 1);
-      }
-      // tip highlight
-      ground.fillStyle(0x3e5a22, 0.85);
-      ground.fillRect(b.x + b.lean, baseY - b.h, 1, 1);
-    });
-
-    // ── Beetle: 8x5, blue-black sheen, visible legs ───────────────
-    this.beetle = this.add.graphics().setAlpha(0);
-    this.beetleX = W * 0.30;
-    this.beetleY = groundTop + groundH * 0.55;
-    this.beetleDir = 1;
-    this.beetleLegPhase = 0;
-    const drawBeetle = () => {
-      const b = this.beetle;
-      const bx = this.beetleX, by = this.beetleY, f = this.beetleDir;
-      b.clear();
-      // Soft shadow
-      b.fillStyle(0x000000, 0.6);
-      b.fillEllipse(bx, by + 4, 12, 3);
-      // Body — 10x6
-      b.fillStyle(0x080a14, 1);
-      b.fillRect(bx - 5, by - 3, 10, 6);
-      // Carapace iridescent sheen — 2-3 lighter blue pixels on wing cases
-      b.fillStyle(0x1c2848, 1);
-      b.fillRect(bx - 4, by - 3, 8, 1);
-      b.fillStyle(0x2c3e6a, 1);
-      b.fillRect(bx - 3, by - 2, 2, 1);
-      b.fillRect(bx + 1, by - 2, 2, 1);
-      b.fillStyle(0x4a5e8a, 1);
-      b.fillRect(bx - 2, by - 2, 1, 1);
-      b.fillRect(bx + 2, by - 2, 1, 1);
-      // Wing seam down the middle
-      b.fillStyle(0x000000, 1);
-      b.fillRect(bx, by - 3, 1, 6);
-      // Head
-      b.fillStyle(0x000000, 1);
-      b.fillRect(bx + f * 5, by - 2, 2, 4);
-      // Tiny antennae
-      b.fillStyle(0x1a1a22, 1);
-      b.fillRect(bx + f * 6, by - 3, 1, 1);
-      b.fillRect(bx + f * 7, by - 4, 1, 1);
-      // Legs — 3 pairs, single-pixel lines, alternating step
-      const step = Math.sin(this.beetleLegPhase) > 0 ? 1 : 0;
-      b.fillStyle(0x000000, 1);
-      // top side legs
-      b.fillRect(bx - 4, by - 4 - step, 1, 1);
-      b.fillRect(bx - 1, by - 4 - (1 - step), 1, 1);
-      b.fillRect(bx + 3, by - 4 - step, 1, 1);
-      // bottom side legs
-      b.fillRect(bx - 4, by + 3 + step, 1, 1);
-      b.fillRect(bx - 1, by + 3 + (1 - step), 1, 1);
-      b.fillRect(bx + 3, by + 3 + step, 1, 1);
+    // ── The picture, back to front ────────────────────────────────
+    // Dawn over the village; the village; then, close to the eye, the
+    // earth you are lying on. Standing up means the earth sinks away.
+    const st = this._stage = makeStage(this, 0);
+    const art = st.art;
+    this._t = 0; this._standing = false; this._drop = null; this._hands = null; this._voice = null;
+    this._parts = {
+      dawn: st.picture('dawn'), lights: st.picture('lights'), land: st.picture('land').setAlpha(0),
     };
-    drawBeetle();
-    this._beetleDraw = drawBeetle;
+    this._villageGfx = st.brush().setAlpha(0);
+    this._parts.earth = st.picture('earth');
+    this._smoke = art.land.smoke.map(([x, y, d], i) => ({ x, y, s: 12 / d, dx: i % 2 ? -1 : 1 }));
 
-    // ── Subtle ambient dust motes / pollen ────────────────────────
-    this.motes = [];
-    for (let i = 0; i < 16; i++) {
-      this.motes.push({
-        x: Math.random() * W,
-        y: groundTop + Math.random() * (H - groundTop),
-        v: 0.05 + Math.random() * 0.12,
-        sway: Math.random() * Math.PI * 2,
-        col: Math.random() < 0.5 ? 0xc8b890 : 0xb0a070,
-      });
+    // The beetle: four steps in one sheet, drawn walking to the left
+    const [bw, bh] = art.earth.beetle;
+    this.beetle = st.picture('beetle');
+    const sheet = this.beetle.texture;
+    for (let i = 0; i < 4; i++) if (!sheet.has('b' + i)) sheet.add('b' + i, 0, i * bw * 2, 0, bw * 2, bh * 2);
+    this.beetle.setFrame('b0').setOrigin(0.5, 1).setFlipX(true);
+    this._beetle = { x: st.view.x + st.view.w * 0.26, step: 0, rest: 0 };
+
+    // Grass right in front of the face: three drawings of the same blades
+    this._blades = [0, 1, 2].map((i) => st.picture('blades' + i).setVisible(i === 1));
+    this._moteGfx = st.brush();
+    this._motes = Array.from({ length: 18 }, () => ({
+      x: st.view.x + Math.random() * st.view.w, y: 150 + Math.random() * 260,
+      v: 0.0022 + Math.random() * 0.0045, sway: Math.random() * 6.28, warm: Math.random() < 0.5,
+    }));
+
+    // Dimmed while you look at your hands
+    this._dim = this.add.rectangle(-60, -60, art.w + 120, art.h + 120, 0x04050a, 1).setOrigin(0).setAlpha(0);
+    st.add(this._dim);
+
+    // ── Eyelids ───────────────────────────────────────────────────
+    if (!this.textures.exists('op_lids')) {
+      const c = this.textures.createCanvas('op_lids', 256, 256), g = c.getContext();
+      const q = g.createRadialGradient(128, 128, 60, 128, 128, 128);
+      q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(0.62, 'rgba(0,0,0,0.72)'); q.addColorStop(1, 'rgba(0,0,0,1)');
+      g.fillStyle = q; g.fillRect(0, 0, 256, 256); c.refresh();
     }
-    this.moteGfx = this.add.graphics().setAlpha(0);
-    this.moteGfx.setDepth(8);
+    this._lidGfx = this.add.graphics().setDepth(40);
+    this._lids = this.add.image(0, 0, 'op_lids').setDepth(40);
+    this._eye = { open: 0 };                          // 0 shut, 1 wide open
+    this._drawLids();
 
-    // Vignette overlay
-    const vign = this.add.graphics();
-    vign.fillStyle(0x000000, 0.55);
-    vign.fillRect(0, 0, W, H * 0.32);
-    vign.fillStyle(0x000000, 0.35);
-    vign.fillRect(0, H * 0.32, W, H * 0.08);
-
-    // Distant village silhouette (revealed during rise)
-    this.village = this.add.graphics().setAlpha(0);
-    this.village.fillStyle(0x1a1422, 1);
-    // rolling horizon
-    for (let x = 0; x < W; x += 2) {
-      const h = 8 + Math.sin(x * 0.012) * 4 + Math.sin(x * 0.04) * 2;
-      this.village.fillRect(x, H * 0.42 - h, 2, h + 4);
-    }
-    // crooked house silhouettes
-    const houseSpec = [
-      { x: W * 0.30, w: 26, h: 30 }, { x: W * 0.42, w: 22, h: 26 },
-      { x: W * 0.52, w: 30, h: 34 }, { x: W * 0.63, w: 24, h: 28 },
-      { x: W * 0.74, w: 20, h: 24 },
-    ];
-    houseSpec.forEach(hs => {
-      this.village.fillStyle(0x0e0a14, 1);
-      this.village.fillRect(hs.x - hs.w / 2, H * 0.42 - hs.h, hs.w, hs.h);
-      // roof
-      this.village.fillTriangle(
-        hs.x - hs.w / 2 - 2, H * 0.42 - hs.h,
-        hs.x + hs.w / 2 + 2, H * 0.42 - hs.h,
-        hs.x, H * 0.42 - hs.h - hs.h * 0.45
-      );
-      // window glow
-      this.village.fillStyle(0xd9a14a, 0.7);
-      this.village.fillRect(hs.x - 1, H * 0.42 - hs.h * 0.55, 2, 2);
-    });
-    // central idol speck
-    this.village.fillStyle(0xe8b060, 0.9);
-    this.village.fillRect(W * 0.5 - 1, H * 0.42 - 16, 2, 4);
-
-    // Hand reveal (built later)
-    this.handGfx = this.add.graphics().setAlpha(0).setDepth(10);
-
-    // Press-any-key prompt — sits centred in the upper portion of the
-    // ground area (between the grass line and the bottom of the screen)
-    // with a soft dark backdrop so it has a place to rest.
-    const promptY = H * 0.79;
+    // ── Words ─────────────────────────────────────────────────────
     this.pressPromptBg = this.add.graphics().setDepth(19).setAlpha(0);
-    // Rounded rectangle backdrop ~ text width + padding
-    const promptW = 280, promptH = 42;
-    this.pressPromptBg.fillStyle(0x000000, 0.40);
-    this.pressPromptBg.fillRoundedRect(W / 2 - promptW / 2, promptY - promptH / 2,
-                                       promptW, promptH, 10);
-    this.pressPrompt = this.add.text(W / 2, promptY,
-      '[ Press any key ]', {
-        fontFamily: 'Georgia, serif', fontSize: '25px', // 40% larger than 18
-        color: '#c8b078', fontStyle: 'italic',
-        stroke: '#0a0808', strokeThickness: 3,
-      }).setOrigin(0.5).setAlpha(0).setDepth(20);
+    this.pressPrompt = this.add.text(0, 0, '[ Press any key ]', {
+      fontFamily: 'Georgia, serif', fontSize: '25px',
+      color: '#d8c08a', fontStyle: 'italic', stroke: '#0a0808', strokeThickness: 3,
+    }).setOrigin(0.5).setAlpha(0).setDepth(20).setResolution(window.devicePixelRatio || 1);
+    this._layout();
+    const onResize = () => { st.fit(); this._layout(); };
+    this.scale.on('resize', onResize);
+    this.events.once('shutdown', () => this.scale.off('resize', onResize));
 
-    // Sequence
-    // Stage 1: 3s black
+    // ── Sequence ──────────────────────────────────────────────────
+    // Stage 1: 3s black. Stage 2: 4s, the eyes open, close once, open.
     this.time.delayedCall(3000, () => {
-      // Stage 2: 4s ground rise (light up)
-      this.tweens.add({ targets: ground, alpha: 1, duration: 4000 });
-      this.tweens.add({ targets: this.beetle, alpha: 1, duration: 4000 });
-      this.tweens.add({ targets: this.moteGfx, alpha: 1, duration: 4000 });
+      this.tweens.chain({ targets: this._eye, tweens: [
+        { open: 0.34, duration: 1100, ease: 'Sine.easeOut' },
+        { open: 0.05, duration: 420, ease: 'Sine.easeIn', delay: 260 },
+        { open: 1, duration: 2100, ease: 'Cubic.easeInOut' },
+      ] });
       this.time.delayedCall(4000, () => {
-        // Stage 3: prompt + backdrop together
+        // Stage 3: prompt. A key, or a touch
         this.tweens.add({ targets: [this.pressPrompt, this.pressPromptBg], alpha: 1, duration: 1200 });
-        const onKey = () => {
-          this.input.keyboard.off('keydown', onKey);
+        let gone = false;
+        const go = () => {
+          if (gone) return;
+          gone = true;
+          this.input.keyboard.off('keydown', go); this.input.off('pointerdown', go);
+          this.tweens.killTweensOf([this.pressPrompt, this.pressPromptBg]);
           this.tweens.add({ targets: [this.pressPrompt, this.pressPromptBg], alpha: 0, duration: 400 });
-          this.startStandUp(ground);
+          this.startStandUp();
         };
-        this.input.keyboard.on('keydown', onKey);
+        this.input.keyboard.on('keydown', go);
+        this.input.on('pointerdown', () => { music.unlock(); sfx.unlock(); });
+        this.input.on('pointerdown', go);
       });
     });
-
-    // Beetle crawl animation
-    this._beetleTimer = 0;
   }
 
-  startStandUp(ground) {
-    const cam = this.cameras.main;
-    const W = cam.width, H = cam.height;
+  _layout() {
+    const W = this.cameras.main.width, H = this.cameras.main.height, y = H * 0.83;
+    this.pressPrompt.setPosition(W / 2, y);
+    this.pressPromptBg.clear().fillStyle(0x000000, 0.45).fillRoundedRect(W / 2 - 140, y - 21, 280, 42, 10);
+    if (this._voice) this._voice.setPosition(W / 2, H * 0.12);
+  }
 
-    // Stage 4: 2s rise — pan ground down slightly, reveal village
-    this.tweens.add({
-      targets: ground, y: H * 0.12, alpha: 0.5, duration: 2000, ease: 'Sine.easeInOut',
-    });
-    this.tweens.add({
-      targets: this.beetle, y: H * 0.12, alpha: 0.5, duration: 2000,
-    });
-    this.tweens.add({
-      targets: this.village, alpha: 1, duration: 2000,
-    });
+  _drawLids() {
+    const W = this.cameras.main.width, H = this.cameras.main.height, o = this._eye.open, g = this._lidGfx;
+    g.clear();
+    const on = o < 0.999;
+    this._lids.setVisible(on);
+    if (!on) return;
+    const h = Math.max(2, H * (0.02 + 2.9 * o * o)), w = W * (1.9 + 1.2 * o);
+    this._lids.setPosition(W / 2, H / 2).setDisplaySize(w, h).setAlpha(1 - Math.max(0, o - 0.8) * 5);
+    g.fillStyle(0x000000, 1);
+    if (h < H) { g.fillRect(0, 0, W, (H - h) / 2 + 1); g.fillRect(0, (H + h) / 2 - 1, W, (H - h) / 2 + 2); }
+  }
 
-    this.time.delayedCall(2000, () => this.handReveal());
+  startStandUp() {
+    // Stage 4: 2.2s. The earth sinks, the near grass faster, and the
+    // village comes up behind it.
+    const P = this._parts, ms = 2200, ease = 'Sine.easeInOut';
+    this._standing = true;
+    this._drop = { near: 0, earth: 0, land: 1 };
+    this.tweens.add({ targets: this._drop, earth: 1, duration: ms, ease });
+    this.tweens.add({ targets: this._drop, near: 1, duration: ms * 0.72, ease });
+    this.tweens.add({ targets: this._drop, land: 0, duration: ms, ease });
+    this.tweens.add({ targets: P.lights, alpha: 0, duration: ms * 0.45 });
+    this.tweens.add({ targets: [P.land, this._villageGfx], alpha: 1, duration: ms * 0.4 });
+    this.time.delayedCall(ms + 1300, () => this.handReveal());   // a moment to look
+  }
+
+  _placeHands() {
+    const st = this._stage, v = st.view, H = this._hands;
+    // On a narrow window the hands come closer together and get smaller
+    const k = 0.88 * Math.min(1, v.w / 520), off = Math.min(182 * k / 0.88, v.w * 0.25), sink = H.low * 380 * k;
+    H.pairs.forEach((pair, side) => pair.forEach((im) => im.setScale(0.5 * k)
+      .setPosition(st.art.w / 2 + (side ? off : -off), v.y + v.h + 3 + sink + Math.sin(this._t * 0.0011 + side) * 1.6)));
+    H.halo.setPosition(st.art.w / 2 + off, v.y + v.h - 174 * k + sink).setDisplaySize(330 * k, 330 * k);
   }
 
   handReveal() {
-    const cam = this.cameras.main;
-    const W = cam.width, H = cam.height;
-    // Same horizon line used when the ground was originally drawn.
-    const grassBaseY = H * 0.65;
+    const st = this._stage, art = st.art.hands;
+    this.tweens.add({ targets: this._dim, alpha: 0.52, duration: 700 });
 
-    // Fade ground/village to dim during hand reveal
-    this.tweens.add({ targets: [this.village], alpha: 0.25, duration: 600 });
-
-    // Stage 5: hand reveal — left hand normal, right hand glowing
-    const g = this.handGfx;
-    g.setAlpha(0);
-    // High-detail pixel-art hand renderer (PASS 1 REBUILD).
-    // Logical-pixel grid is ~20 wide × 22 tall, scaled by `px`.
-    // At px=10 each hand is ~200×220 pixels — fills the lower frame.
-    // Origin (cx,cy) = top-left of the bounding box.
-    // flip = mirror horizontally so the thumb sits on the outer edge.
-    // opts.dirty = soil + diagonal palm scar (left hand)
-    // opts.mark  = 0..1 pulse value for amber rune glow (right hand)
-    // opts.tilt  = small rotation in radians (~15° natural)
-    const drawPxHand = (cx, cy, px, flip, opts) => {
-      // 3-tone warm skin
-      const skinBase  = 0xc89878;
-      const skinHi    = 0xe0b894; // ~20% lighter
-      const skinShade = 0x956c4a; // ~25% darker
-      const skinEdge  = 0x6e4830;
-      const dirt      = 0x2c1c0e;
-      const scarColor = 0x8a3a2a;
-
-      // Helpers — flip x around the bounding box center (10)
-      const fx = (x) => flip ? (20 - x) : x;
-      const dot = (x, y, color, alpha = 1) => {
-        g.fillStyle(color, alpha);
-        g.fillRect(cx + fx(x) * px, cy + y * px, px, px);
-      };
-      const rect = (x0, y0, w, h, color, alpha = 1) => {
-        for (let yy = 0; yy < h; yy++) {
-          for (let xx = 0; xx < w; xx++) {
-            dot(x0 + xx, y0 + yy, color, alpha);
-          }
-        }
-      };
-
-      // ── Palm: rectangle slightly wider at the knuckles than wrist.
-      // Knuckle line at y=8, palm bottom at y=17.
-      // Outline columns (4..15), trimmed corners.
-      const palmTop = 8, palmBot = 17;
-      for (let y = palmTop; y <= palmBot; y++) {
-        // taper: wrist (bottom) narrower than knuckles (top)
-        const t = (y - palmTop) / (palmBot - palmTop); // 0 at top, 1 at bottom
-        const inset = Math.round(t * 1.2);
-        for (let x = 4 + inset; x <= 15 - inset; x++) {
-          dot(x, y, skinBase);
-        }
-      }
-      // Palm shading — soft highlight in the center, darker at edges
-      for (let y = palmTop + 1; y <= palmBot - 1; y++) {
-        for (let x = 4; x <= 15; x++) {
-          const cxn = (x - 9.5) / 5.5;
-          const cyn = (y - 12.5) / 4.5;
-          const d2 = cxn * cxn + cyn * cyn;
-          if (d2 < 0.25) dot(x, y, skinHi, 0.55);
-        }
-      }
-      // Edge shadow on right side (palm's outer side)
-      for (let y = palmTop; y <= palmBot; y++) {
-        dot(15 - Math.round((y - palmTop) / 9 * 1.2), y, skinShade, 0.85);
-      }
-      // Bottom edge shadow into wrist
-      for (let x = 5; x <= 14; x++) dot(x, palmBot, skinShade, 0.7);
-
-      // ── Wrist (narrower than palm, fades into darkness)
-      const wristTop = 18, wristBot = 21;
-      for (let y = wristTop; y <= wristBot; y++) {
-        for (let x = 6; x <= 13; x++) {
-          dot(x, y, skinBase, 1 - (y - wristTop) * 0.18);
-        }
-        dot(13, y, skinShade, 0.7);
-        dot(6, y, skinShade, 0.5);
-      }
-      // Wrist crease — single darker line at top of wrist
-      for (let x = 6; x <= 13; x++) dot(x, wristTop, skinEdge, 0.6);
-
-      // ── Four fingers above palm (y=0..7), curving slightly inward.
-      // index longest, then middle, ring, pinky.
-      // Each finger 2 logical px wide with 1 px gap.
-      // Columns: index 4-5, middle 7-8, ring 10-11, pinky 13-14
-      const fingers = [
-        { col: 4,  len: 8, name: 'index'  },
-        { col: 7,  len: 7, name: 'middle' },
-        { col: 10, len: 6, name: 'ring'   },
-        { col: 13, len: 5, name: 'pinky'  },
-      ];
-      fingers.forEach(f => {
-        const top = palmTop - f.len; // y where finger starts
-        // very slight inward curve — bend the column toward palm center
-        for (let yy = 0; yy < f.len; yy++) {
-          const y = palmTop - 1 - yy;
-          const curve = Math.round((yy / f.len) * (f.col < 9 ? 0.6 : -0.6));
-          const c0 = f.col + curve;
-          const c1 = c0 + 1;
-          dot(c0, y, skinBase);
-          dot(c1, y, skinBase);
-          // STRONGER side shading — left edge of each finger 15% darker
-          dot(c0, y, skinShade, 0.55);
-          // Soft highlight stripe down the center
-          if (yy > 0 && yy < f.len - 1) dot(c1, y, skinHi, 0.4);
-          // Right edge — light shadow for roundness
-          dot(c1, y, skinShade, 0.35);
-          // Glow-side warm reflection on right hand (lit from below by the mark)
-          if (opts && opts.mark != null) {
-            const warm = 0xffd28a;
-            dot(c0, y, warm, 0.18 + (1 - yy / f.len) * 0.12);
-          }
-        }
-        // Knuckle joint lines — now 2 pixels WIDE (full finger width) and full alpha
-        const k1y = palmTop - 1 - Math.floor(f.len / 3);
-        const k2y = palmTop - 1 - Math.floor(f.len * 2 / 3);
-        const curve1 = Math.round((Math.floor(f.len/3) / f.len) * (f.col < 9 ? 0.6 : -0.6));
-        const curve2 = Math.round((Math.floor(f.len*2/3) / f.len) * (f.col < 9 ? 0.6 : -0.6));
-        dot(f.col + curve1, k1y, skinEdge, 1.0);
-        dot(f.col + 1 + curve1, k1y, skinEdge, 1.0);
-        dot(f.col + curve2, k2y, skinEdge, 1.0);
-        dot(f.col + 1 + curve2, k2y, skinEdge, 1.0);
-        // Tip rounding
-        const tipY = palmTop - f.len;
-        dot(f.col + (f.col < 9 ? 1 : -1), tipY, skinShade, 0.6);
-      });
-      // Top-of-palm knuckle ridge
-      for (let x = 4; x <= 15; x++) dot(x, palmTop, skinEdge, 0.55);
-
-      // ── Thumb on the outer (left when not flipped) edge, ~45° outward.
-      // Thumb base attaches to palm around y=10..13, x=3
-      // Diagonal upward-out
-      const thumbCells = [
-        [3, 13], [3, 12], [2, 12], [2, 11], [1, 11], [1, 10], [0, 10], [0, 9],
-      ];
-      thumbCells.forEach(([x, y]) => {
-        dot(x, y, skinBase);
-        dot(x, y + 1, skinBase);
-      });
-      // Thumb shading
-      thumbCells.forEach(([x, y]) => dot(x, y + 1, skinShade, 0.55));
-      // Thumb tip
-      dot(0, 9, skinShade, 0.7);
-      // Thenar (fleshy base of thumb) — wider, with a clear separating crease
-      // so the thumb reads as DISTINCT from the palm.
-      rect(2, 10, 3, 5, skinBase);
-      dot(2, 10, skinHi, 0.5);
-      dot(3, 11, skinHi, 0.45);
-      // Crease separating thumb base from palm
-      dot(4, 11, skinEdge, 0.95);
-      dot(4, 12, skinEdge, 0.95);
-      dot(4, 13, skinEdge, 0.85);
-      dot(5, 12, skinShade, 0.55);
-
-      // ── Dirt smudges + scar (left hand) — REBUILT
-      if (opts && opts.dirty) {
-        // Patches on the palm body
-        const smudges = [
-          [4, 4], [5, 5], [7, 3], [10, 5], [11, 6],
-          [5, 16], [6, 17], [13, 16], [14, 15],
-          [4, 12], [12, 11],
-        ];
-        smudges.forEach(([x, y]) => dot(x, y, dirt, 0.9));
-        // Single dark pixel under each fingernail (at the very tip of each finger)
-        const fingerCols = [4, 7, 10, 13];
-        const fingerLens = [8, 7, 6, 5];
-        fingerCols.forEach((c, i) => {
-          const tipY = 8 - fingerLens[i];
-          dot(c, tipY, 0x150a04, 0.95);
-          dot(c + 1, tipY, 0x150a04, 0.95);
-        });
-        // Dirt along the creases between the fingers (vertical thin lines)
-        for (let yy = 1; yy < 7; yy++) {
-          dot(6, yy, dirt, 0.6);  // crease between index/middle
-          dot(9, yy, dirt, 0.5);  // crease between middle/ring
-          dot(12, yy, dirt, 0.5); // crease between ring/pinky
-        }
-        // Diagonal scar from between index/middle (top) down to heel of palm
-        // 3 pixels wide at the thickest with a darker red shadow beneath.
-        const scarPath = [
-          [6, 9], [6, 10], [7, 11], [7, 12], [8, 13], [8, 14], [9, 15], [9, 16],
-        ];
-        scarPath.forEach(([x, y], i) => {
-          // Darker red shadow underneath
-          dot(x, y + 1, 0x4a1810, 0.85);
-          dot(x + 1, y + 1, 0x4a1810, 0.7);
-          // Main scar — full alpha center, softer edges
-          dot(x, y, scarColor, 1.0);
-          dot(x + 1, y, scarColor, 0.95);
-          // Third pixel — gives the thickest part 3px width
-          if (i >= 2 && i <= 5) dot(x + 2, y, scarColor, 0.7);
-        });
-        // Brighter healed-tissue specks along the scar
-        dot(7, 10, 0xa04030, 0.8);
-        dot(8, 12, 0xa04030, 0.8);
-        dot(9, 14, 0xb84838, 0.85);
-      }
-
-      // ── Right-hand glowing rune (REBUILT — layered glow + breathing)
-      if (opts && opts.mark != null) {
-        const pulse = opts.mark; // 0..1
-        const alpha = 0.85 + pulse * 0.15;
-        const mcx = cx + fx(9.5) * px;
-        const mcy = cy + 12.5 * px;
-
-        // ── Layered radial glow with proper falloff stops ────────
-        // Pulse breathing: outermost ring extends 25% further at peak.
-        const breath = 1.0 + pulse * 0.25;
-        const baseR  = 4 * px;
-        const ring2R = 8 * px * breath;
-        const ring3R = 14 * px * breath;
-        const hazeR  = 22 * px * breath;
-        // Outermost haze (10%)
-        g.fillStyle(0xc06820, 0.10 * alpha);
-        g.fillCircle(mcx, mcy, hazeR);
-        // Third ring (30%)
-        g.fillStyle(0xffb050, 0.30 * alpha);
-        g.fillCircle(mcx, mcy, ring3R);
-        // Second ring (60%)
-        g.fillStyle(0xffd070, 0.60 * alpha);
-        g.fillCircle(mcx, mcy, ring2R);
-        // Innermost (100%)
-        g.fillStyle(0xffe8a8, 1.0 * alpha);
-        g.fillCircle(mcx, mcy, baseR);
-
-        // Outer pixel ring of the rune itself
-        const ringPts = [
-          [9.5, 7.5], [11, 8], [12, 9.5], [12.5, 11], [12.5, 12.5], [12.5, 14],
-          [12, 15.5], [11, 16.5], [9.5, 17], [8, 16.5], [7, 15.5], [6.5, 14],
-          [6.5, 12.5], [6.5, 11], [7, 9.5], [8, 8],
-        ];
-        ringPts.forEach(([x, y]) => {
-          g.fillStyle(0xffd070, alpha);
-          g.fillRect(cx + fx(x) * px, cy + y * px, px, px);
-        });
-
-        // Inner ring
-        const innerR = 2.2;
-        for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
-          const ix = 9.5 + Math.cos(a) * innerR;
-          const iy = 12.5 + Math.sin(a) * innerR;
-          g.fillStyle(0xffe8a8, alpha);
-          g.fillRect(cx + fx(ix) * px, cy + iy * px, px, px);
-        }
-
-        // 4 cardinal radiating lines
-        const radial = [[0, -1], [0, 1], [-1, 0], [1, 0]];
-        radial.forEach(([dx, dy]) => {
-          for (let s = 3; s <= 4.5; s += 0.6) {
-            g.fillStyle(0xfff0c0, alpha);
-            g.fillRect(cx + fx(9.5 + dx * s) * px, cy + (12.5 + dy * s) * px, px, px);
-          }
-        });
-
-        // 4 INTERCARDINAL secondary marks (NE/NW/SE/SW) — compass-rose style
-        const inter = [
-          [ 0.707, -0.707], [-0.707, -0.707],
-          [ 0.707,  0.707], [-0.707,  0.707],
-        ];
-        inter.forEach(([dx, dy]) => {
-          // Short radial dashes between inner and outer ring
-          for (let s = 2.6; s <= 3.8; s += 0.6) {
-            g.fillStyle(0xffc070, alpha * 0.95);
-            g.fillRect(cx + fx(9.5 + dx * s) * px, cy + (12.5 + dy * s) * px, px, px);
-          }
-          // Tiny secondary mark pixel between cardinal points on the outer ring
-          const ox = 9.5 + dx * 4.0;
-          const oy = 12.5 + dy * 4.0;
-          g.fillStyle(0xffe8a8, alpha);
-          g.fillRect(cx + fx(ox) * px, cy + oy * px, px, px);
-        });
-
-        // 4 additional small "tick" marks halfway between cardinals (8 total
-        // secondary marks per the spec when combined with the 4 above)
-        const tickAngles = [Math.PI / 8, 3 * Math.PI / 8, 5 * Math.PI / 8, 7 * Math.PI / 8];
-        tickAngles.forEach(a => {
-          [a, a + Math.PI].forEach(aa => {
-            const tx = 9.5 + Math.cos(aa) * 3.5;
-            const ty = 12.5 + Math.sin(aa) * 3.5;
-            g.fillStyle(0xffd890, alpha * 0.8);
-            g.fillRect(cx + fx(tx) * px, cy + ty * px, px, px);
-          });
-        });
-
-        // Center point — brightest pixel
-        g.fillStyle(0xffffe0, alpha);
-        g.fillRect(mcx - px / 2, mcy - px / 2, px, px);
-        g.fillStyle(0xffffff, alpha * 0.85);
-        g.fillRect(mcx - px / 4, mcy - px / 4, px / 2, px / 2);
-      }
-    };
-
-    const drawHands = (pulse) => {
-      g.clear();
-      // PASS 1: ~2.5x larger hands — px went from 4 → 10.
-      // Each hand bounding box ≈ 20×22 logical px × 10 = 200×220 actual px.
-      // The wrists deliberately fall BELOW the screen edge so the hands
-      // appear to be pushing up from the earth.
-      const px = 10;
-      const handLogicalW = 20 * px;            // 200
-      const gap = handLogicalW * 1.0;          // ~one hand-width gap
-      const totalW = handLogicalW * 2 + gap;
-      const startX = (W - totalW) / 2;
-      // Position: wrist (logical y=21) should land just below the bottom of
-      // the screen — the hand TOP sits well above the grass line.
-      // top-left y = H - (logical 22) * px - small overhang
-      const topY = H - 19 * px;
-      // Drop shadows beneath each hand on the grass — soft dark ovals
-      // (drawn first so the hands sit on top of them).
-      const shadowY = grassBaseY - 2;
-      g.fillStyle(0x000000, 0.40);
-      g.fillEllipse(startX + handLogicalW / 2,                     shadowY, handLogicalW * 0.85, 18);
-      g.fillEllipse(startX + handLogicalW + gap + handLogicalW / 2, shadowY, handLogicalW * 0.85, 18);
-      g.fillStyle(0x000000, 0.20);
-      g.fillEllipse(startX + handLogicalW / 2,                     shadowY + 2, handLogicalW * 1.05, 24);
-      g.fillEllipse(startX + handLogicalW + gap + handLogicalW / 2, shadowY + 2, handLogicalW * 1.05, 24);
-
-      // Left hand — slightly raised, dirt + scar
-      // (note: tilt is suggested visually by the slight Y offset between hands)
-      drawPxHand(startX,                       topY - 4, px, false, { dirty: true });
-      // Right hand — glowing rune, slightly forward/closer
-      drawPxHand(startX + handLogicalW + gap,  topY,     px, true,  { mark: pulse });
-    };
-    drawHands(0);
-
-    this.tweens.add({ targets: g, alpha: 1, duration: 800 });
-
-    // Pulse twice over ~3s
-    let pulseT = 0;
-    const pulseEvent = this.time.addEvent({
-      delay: 16, loop: true,
-      callback: () => {
-        pulseT += 0.016;
-        const p = Math.sin(pulseT * 2.1) * 0.5 + 0.5;
-        drawHands(p);
-      },
-    });
-    this._handPulse = pulseEvent;
+    // Stage 5: the hands. The left one is only a hand: earth, and a scar
+    // somebody stitched. The right one is not. Two drawings of each, the
+    // rune asleep and awake; the light breathes between them.
+    const pairs = [0, 1].map((side) => ['hands0', 'hands4'].map((name) => {
+      const im = st.picture(name), f = 'h' + side;      // one sheet, two hands
+      if (!im.texture.has(f)) im.texture.add(f, 0, side * art.w, 0, art.w, art.h * 2);
+      return im.setFrame(f).setOrigin(0.5, 1);
+    }));
+    this._hands = { pairs, low: 1, halo: st.glow(0, 0, 165, 0) };
+    this._placeHands();
+    this.tweens.add({ targets: this._hands, low: 0, duration: 1300, ease: 'Cubic.easeOut' });
 
     // Stage 6: voice text after 1.2s
     this.time.delayedCall(1200, () => {
-      const voice = this.add.text(this.cameras.main.width / 2, this.cameras.main.height * 0.42,
-        "Don't show anyone your hand. Not yet.", {
-          fontFamily: 'Georgia, serif', fontSize: '22px',
-          color: '#e8d8a8', fontStyle: 'italic',
-          stroke: '#0a0810', strokeThickness: 2, align: 'center',
-        }).setOrigin(0.5).setAlpha(0).setDepth(30);
+      const W = this.cameras.main.width, H = this.cameras.main.height;
+      const voice = this._voice = this.add.text(W / 2, H * 0.12, "Don't show anyone your hand. Not yet.", {
+        fontFamily: 'Georgia, serif', fontSize: Math.round(Phaser.Math.Clamp(Math.min(H * 0.038, W * 0.05), 17, 40)) + 'px',
+        color: '#e8d8a8', fontStyle: 'italic', stroke: '#0a0810', strokeThickness: 4, align: 'center',
+        wordWrap: { width: W * 0.9 },
+      }).setOrigin(0.5).setAlpha(0).setDepth(30).setResolution(window.devicePixelRatio || 1);
       this.tweens.add({
         targets: voice, alpha: 1, duration: 900,
         hold: 2400, yoyo: true,
         onComplete: () => {
-          voice.destroy();
+          voice.destroy(); this._voice = null;
           // Awakening theme — Play 1: after the voice line fades, 40%, no loop
           music.playAwakening(0.40);
         },
       });
     });
 
-    // Stage 7: pull back to iso, transition to GameScene
+    // Stage 7: fade, transition to GameScene
     this.time.delayedCall(5200, () => {
-      pulseEvent.remove();
-      const fade = this.add.graphics().setDepth(100);
-      fade.fillStyle(0x000000, 0).fillRect(0, 0, this.cameras.main.width, this.cameras.main.height);
-      this.tweens.add({
-        targets: fade, alpha: 1, duration: 1500,
-        onUpdate: (tw) => {
-          fade.clear();
-          fade.fillStyle(0x000000, tw.getValue());
-          fade.fillRect(0, 0, this.cameras.main.width, this.cameras.main.height);
-        },
-        onComplete: () => {
-          this.scene.start('GameScene', { firstVisit: true });
-        },
-      });
+      this.cameras.main.fadeOut(1500, 0, 0, 0);
+      this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('GameScene', { firstVisit: true }));
     });
   }
 
   update(time, delta) {
-    this._beetleTimer = (this._beetleTimer || 0) + delta;
-    if (this._beetleTimer > 110 && this.beetle && this._beetleDraw) {
-      this._beetleTimer = 0;
-      this.beetleX += this.beetleDir * 0.9;
-      this.beetleLegPhase += 0.9;
-      if (this.beetleX > this.cameras.main.width * 0.75) this.beetleDir = -1;
-      if (this.beetleX < this.cameras.main.width * 0.25) this.beetleDir = 1;
-      this._beetleDraw();
+    if (!this._stage) return;
+    const dt = Math.min(delta, 100), v = this._stage.view, P = this._parts;
+    this._t += dt;
+    const t = this._t;
+    this._drawLids();
+
+    // How far the earth has sunk, in whole painted pixels
+    const d = this._drop || { near: 0, earth: 0, land: 1 };
+    const down = Math.round(d.earth * 330), near = Math.round(d.near * 440), up = Math.round(d.land * 46);
+    P.earth.setY(down).setVisible(down < 328); P.lights.setY(down);
+    P.land.setY(up); this._villageGfx.setY(up);
+    if (!this._standing) P.lights.setAlpha(0.82 + 0.14 * Math.sin(t * 0.0013));
+    const sway = [1, 2, 1, 0][Math.floor(t / 620) % 4];
+    this._blades.forEach((b, i) => b.setVisible(i === sway && near < 438).setY(near));
+
+    // The beetle walks across, stops to think, and walks on
+    const b = this._beetle;
+    if (b.rest > 0) b.rest -= dt;
+    else {
+      b.x += dt * 0.0105; b.step += dt * 0.0088;
+      if (Math.random() < dt * 0.00022) b.rest = 700 + Math.random() * 1500;
+      if (b.x > v.x + v.w + 60) b.x = v.x - 60;
     }
-    // Drift dust motes upward, gentle sway
-    if (this.motes && this.moteGfx && this.moteGfx.alpha > 0.01) {
-      const W = this.cameras.main.width, H = this.cameras.main.height;
-      this.moteGfx.clear();
-      for (const m of this.motes) {
-        m.y -= m.v * (delta / 16);
-        m.sway += 0.02;
-        const xx = m.x + Math.sin(m.sway) * 0.6;
-        if (m.y < H * 0.32) { m.y = H - 8; m.x = Math.random() * W; }
-        this.moteGfx.fillStyle(m.col, 0.55);
-        this.moteGfx.fillRect(xx, m.y, 1, 1);
-      }
+    this.beetle.setVisible(down < 200).setFrame('b' + (Math.floor(b.step) % 4))
+      .setPosition(Math.round(b.x), 300 + Math.round(1.5 * Math.sin(b.x * 0.06)) + down);
+
+    // Dust and pollen, drifting up
+    const g = this._moteGfx; g.clear();
+    for (const m of this._motes) {
+      m.y -= m.v * dt; m.sway += dt * 0.0012;
+      if (m.y < 130) { m.y = 412; m.x = v.x + Math.random() * v.w; }
+      g.fillStyle(m.warm ? 0xe8b868 : 0x9aa8b8, (1 - d.earth * 0.6) * 0.6 * Math.min(1, (m.y - 130) / 60));
+      g.fillRect(Math.round(m.x + Math.sin(m.sway) * 5), Math.round(m.y), 1, 1);
+    }
+
+    // Smoke in the village, once you can see it
+    if (this._standing) { this._villageGfx.clear(); drawSmoke(this._villageGfx, this._smoke, dt, 0x7c7c94); }
+    if (this._hands) {
+      const H = this._hands, p = Math.sin(t * 0.0021) * 0.5 + 0.5;
+      H.pairs.forEach((pair) => pair[1].setAlpha(p));
+      H.halo.setAlpha((0.14 + 0.30 * p) * (1 - H.low));
+      this._placeHands();
     }
   }
 }
@@ -16601,6 +15930,7 @@ class MainMenuScene extends Phaser.Scene {
     music.preload(this);
     sfx.preload(this);
     preloadPaint(this);
+    preloadOpening(this);
   }
 
   create() {
@@ -16610,62 +15940,58 @@ class MainMenuScene extends Phaser.Scene {
     const W = cam.width, H = cam.height;
     cam.setBackgroundColor(0x0d0818);
     this._W = W; this._H = H;
+    // The same scene object comes back after "Return to menu"
+    this._activating = false; this._settingsOpen = false; this._creditsOpen = false;
 
     // Unlock audio on first input
     this.input.keyboard.on('keydown', () => { music.unlock(); sfx.unlock(); }, { once: false });
     this.input.on('pointerdown',     () => { music.unlock(); sfx.unlock(); }, { once: false });
 
     // ── THE PICTURE ───────────────────────────────────────────────
-    // Painted small in 23-menu-picture.js and enlarged with hard edges.
-    // S is how many screen pixels one painted pixel covers.
-    const S = Math.max(2, Math.round(H / 250));
-    this._S = S;
-    const pw = Math.ceil(W / S), ph = Math.ceil(H / S);
-    if (this.textures.exists('menu_picture')) this.textures.remove('menu_picture');
-    const canvas = this.textures.createCanvas('menu_picture', pw, ph);
-    const spots = paintMenuPicture(canvas.getContext(), pw, ph);
-    canvas.refresh();
-    canvas.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    this.add.image(0, 0, 'menu_picture').setOrigin(0).setScale(S).setDepth(-20);
-    this._spots = spots;
-
-    // ── What lives in it: firelight, flames, eyes, smoke, fireflies ──
-    const glowTexture = (key, inner, outer) => {
-      if (this.textures.exists(key)) return;
-      const c = this.textures.createCanvas(key, 128, 128), x = c.getContext();
-      const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, inner); g.addColorStop(0.45, outer.replace('A', '0.28')); g.addColorStop(1, outer.replace('A', '0'));
-      x.fillStyle = g; x.fillRect(0, 0, 128, 128); c.refresh();
-    };
-    glowTexture('menu_glow_warm', 'rgba(255,214,130,0.75)', 'rgba(255,150,50,A)');
-    glowTexture('menu_shade_tex', 'rgba(6,4,10,0.95)', 'rgba(6,4,10,A)');
-    glowTexture('menu_glow_cold', 'rgba(200,222,255,0.7)', 'rgba(120,150,220,A)');
-    const glow = (x, y, r, key, alpha) => this.add.image(x * S, y * S, key)
-      .setDisplaySize(r * 2 * S, r * 2 * S).setBlendMode(Phaser.BlendModes.ADD)
-      .setAlpha(alpha).setDepth(-12);
-    // each glow breathes at its own pace
+    // The village from the south road, by moonlight. The traveller stands
+    // in the grass with his back to us and has not gone in yet.
+    const st = this._stage = makeStage(this, -20, 0.6);
+    st.picture('title');
+    const art = st.art.title;
+    const near = (d) => 10 / d;                         // size falls with distance
+    this._smoke = art.smoke.map(([x, y, d], i) => ({ x, y, s: near(d) * 1.1, dx: i ? -1 : 1 }));
+    this._smokeGfx = st.brush();
     this._glows = [
-      { img: glow(spots.idol.x, spots.idol.y - 4 * spots.u, 92 * spots.u, 'menu_glow_warm', 0.30), base: 0.30, sp: 0.0021, ph: 0 },
-      ...spots.windows.map((o, i) => ({
-        img: glow(o.x, o.y, o.r, o.cold ? 'menu_glow_cold' : 'menu_glow_warm', 0.5),
-        base: o.cold ? 0.62 : 0.42, sp: o.cold ? 0.0011 : 0.003 + (i % 3) * 0.0011, ph: i * 1.9,
-      })),
-      ...spots.flames.filter(f => f.s > 1).map((f, i) => ({
-        img: glow(f.x, f.y - 5 * spots.u, 30 * spots.u, 'menu_glow_warm', 0.6), base: 0.6, sp: 0.006 + i * 0.0013, ph: i * 2.4,
-      })),
+      st.glow(art.idol[0], art.idol[1] + 10, 120, 0.26),
+      ...art.windows.map(([x, y, d]) => st.glow(x, y, 34 * near(d), 0.42)),
+      ...art.flames.map(([x, y, d]) => st.glow(x, y - 8, 46 * near(d), 0.60)),
     ];
-    this._smokeSources = spots.smoke.map(o => ({ x: o.x * S, y: o.y * S, s: o.s, puffs: [] }));
-    this._smokeGfx = this.add.graphics().setDepth(-11);
-    this._flameGfx = this.add.graphics().setDepth(-10);
+    // Something in the traveller's right hand is not quite dark
+    this._rune = st.glow(272, 352, 15, 0.42);
+    this._flames = art.flames.map(([x, y, d]) => ({ x, y: y + 2, s: 2.5 * near(d) }));
+    this._flameGfx = st.brush();
+    this._eyes = art.eyes;
+    this._flyGfx = st.brush();
     this._flies = [];
-    this._flyGfx = this.add.graphics().setDepth(-9);
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 16; i++) {
       this._flies.push({
-        x: Math.random() * W, y: H * (0.62 + Math.random() * 0.28),
-        vx: (Math.random() - 0.5) * 0.022, vy: (Math.random() - 0.5) * 0.012,
+        x: st.view.x + Math.random() * st.view.w, y: 265 + Math.random() * 130,
+        vx: (Math.random() - 0.5) * 0.012, vy: (Math.random() - 0.5) * 0.007,
         phase: Math.random() * Math.PI * 2,
       });
     }
+    // A soft dark for the words to lie on
+    if (!this.textures.exists('menu_shade_tex')) {
+      const c = this.textures.createCanvas('menu_shade_tex', 128, 128), x = c.getContext();
+      const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(6,4,10,0.95)'); g.addColorStop(0.45, 'rgba(6,4,10,0.28)'); g.addColorStop(1, 'rgba(6,4,10,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 128, 128); c.refresh();
+    }
+    // A new window size: lay the page out again, unless something is open
+    let again = null;
+    const onResize = () => {
+      if (Math.abs(this.cameras.main.width - W) < 2 && Math.abs(this.cameras.main.height - H) < 2) return;
+      st.fit();
+      if (again) again.remove();
+      again = this.time.delayedCall(260, () => { if (!this._activating && !this._settingsOpen && !this._creditsOpen) this.scene.restart(); });
+    };
+    this.scale.on('resize', onResize);
+    this.events.once('shutdown', () => this.scale.off('resize', onResize));
 
     // ── TITLE — WYRDÓW ────────────────────────────────────────────
     // Phaser Text has no letter-spacing API, so we space the glyphs manually.
@@ -17195,7 +16521,7 @@ class MainMenuScene extends Phaser.Scene {
       { t: 'WYRDÓW', size: 28, color: '#c8922a', gap: 30 },
       { t: '', size: 6 },
       { t: 'Game Design & Story', size: 14, color: '#a89878' },
-      { t: '[Your name here]', size: 16, color: '#e8dfc0', gap: 22 },
+      { t: 'Jan Jakubowski', size: 16, color: '#e8dfc0', gap: 22 },
       { t: '', size: 6 },
       { t: 'Built with Claude Code', size: 14, color: '#a89878' },
       { t: 'Anthropic', size: 16, color: '#e8dfc0', gap: 22 },
@@ -17231,421 +16557,141 @@ class MainMenuScene extends Phaser.Scene {
   }
 
   update(time, delta) {
+    if (!this._stage) return;
     this._t0 += delta;
-    const t = this._t0, S = this._S, u = this._spots.u * S;
-    // Everything moves in whole painted pixels, like the picture itself
-    const snap = (v) => Math.round(v / S) * S;
+    const t = this._t0, v = this._stage.view;
+    for (const im of this._glows) im.setAlpha(im._base * (0.86 + 0.14 * Math.sin(t * 0.0034 + im._ph)));
+    this._rune.setAlpha(0.20 + 0.26 * Math.max(0, Math.sin(t * 0.0012)));
 
-    for (const g of this._glows) {
-      g.img.setAlpha(g.base * (0.86 + 0.14 * Math.sin(t * g.sp + g.ph)));
-    }
-
-    // Flames and the idol's open eyes
+    // Fire, and the idol's open eyes. Once in a while the idol blinks.
+    // Nobody is ever sure.
     const f = this._flameGfx; f.clear();
-    this._spots.flames.forEach((o, i) => {
-      const k = Math.floor(t / 110) + i * 7;                 // ~9 frames a second
-      const flick = [0, 1, 0, 2, 1, 0, 2, 1][k % 8];
-      const x = o.x * S, y = o.y * S, s = o.s * u;
-      // A teardrop, row by row: wide at the bowl, leaning at the tip
-      const tongue = (half, tall, col) => {
-        f.fillStyle(col, 1);
-        const rows = Math.max(1, Math.round(tall / S));
-        for (let r = 0; r < rows; r++) {
-          const q = r / rows;                                  // 0 = bowl, 1 = tip
-          const wd = half * Math.sin(Math.PI * (0.32 + q * 0.68)) * 1.1;
-          const lean = (flick - 1) * q * q * 2.2 * s + Math.sin(k * 0.9 + q * 5) * q * s * 0.8;
-          f.fillRect(snap(x + lean - wd), snap(y) - (r + 1) * S, Math.max(S, snap(wd * 2)), S);
-        }
-      };
-      tongue(3.6 * s, (9 + flick) * s, 0xd8541e);
-      tongue(2.5 * s, (7 + flick) * s, 0xf08a2c);
-      tongue(1.3 * s, (4 + flick * 0.6) * s, 0xffdc78);
-    });
-    const lit = 0.8 + 0.2 * Math.sin(t * 0.002);
-    // Once in a while the idol blinks. Nobody is ever sure.
-    const blink = (t % 11000) > 10820;
-    if (!blink) this._spots.eyes.forEach(e => {
-      f.fillStyle(0xff9a2c, 0.28 * lit); f.fillCircle(e.x * S, e.y * S, 4.6 * u);
-      f.fillStyle(0xffb347, lit); f.fillRect(snap(e.x * S - 1.4 * u), snap(e.y * S - 1.4 * u), snap(3 * u), snap(3 * u));
-      f.fillStyle(0xfff2c0, lit); f.fillRect(snap(e.x * S - 0.5 * u), snap(e.y * S - 0.5 * u), snap(1.4 * u) || S, snap(1.4 * u) || S);
-    });
+    drawFlames(f, this._flames, t);
+    if ((t % 11000) < 10820) {
+      const lit = 0.8 + 0.2 * Math.sin(t * 0.002);
+      this._eyes.forEach(([x, y]) => {
+        f.fillStyle(0xff9a2c, 0.30 * lit); f.fillRect(Math.round(x) - 3, Math.round(y) - 2, 6, 4);
+        f.fillStyle(0xffb347, lit); f.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 2);
+        f.fillStyle(0xfff2c0, lit); f.fillRect(Math.round(x), Math.round(y) - 1, 1, 1);
+      });
+    }
 
     // Fireflies over the grass
-    const g2 = this._flyGfx; g2.clear();
+    const g = this._flyGfx; g.clear();
     for (const o of this._flies) {
-      o.x += (o.vx + Math.sin(t * 0.0006 + o.phase) * 0.012) * delta;
-      o.y += (o.vy + Math.cos(t * 0.0008 + o.phase) * 0.008) * delta;
-      if (o.x < 0) o.x = this._W; if (o.x > this._W) o.x = 0;
-      if (o.y < this._H * 0.6 || o.y > this._H * 0.93) o.vy = (o.y < this._H * 0.6 ? 1 : -1) * Math.abs(o.vy || 0.01);
-      const a = Math.max(0, Math.sin(t * 0.0014 + o.phase * 3));
-      g2.fillStyle(0xffb347, a * 0.22); g2.fillRect(snap(o.x) - S, snap(o.y) - S, S * 3, S * 3);
-      g2.fillStyle(0xffe0a0, a * 0.95); g2.fillRect(snap(o.x), snap(o.y), S, S);
+      o.x += (o.vx + Math.sin(t * 0.0006 + o.phase) * 0.007) * delta;
+      o.y += (o.vy + Math.cos(t * 0.0008 + o.phase) * 0.005) * delta;
+      if (o.x < v.x) o.x = v.x + v.w; if (o.x > v.x + v.w) o.x = v.x;
+      if (o.y < 255 || o.y > 400) o.vy = (o.y < 255 ? 1 : -1) * Math.abs(o.vy || 0.006);
+      const a = Math.max(0, Math.sin(t * 0.0014 + o.phase * 3)), x = Math.round(o.x), y = Math.round(o.y);
+      g.fillStyle(0xffb347, a * 0.22); g.fillRect(x - 1, y - 1, 3, 3);
+      g.fillStyle(0xffe0a0, a * 0.95); g.fillRect(x, y, 1, 1);
     }
 
-    // Chimney smoke, drifting toward the moon
-    const g3 = this._smokeGfx; g3.clear();
-    for (const src of this._smokeSources) {
-      src.wait = (src.wait || 0) - delta;
-      if (src.wait <= 0) { src.puffs.push({ life: 0, w: Math.random() * 6 }); src.wait = 420 + Math.random() * 260; }
-      for (let i = src.puffs.length - 1; i >= 0; i--) {
-        const p = src.puffs[i]; p.life += delta / 6500;
-        if (p.life >= 1) { src.puffs.splice(i, 1); continue; }
-        const size = (2.5 + p.life * 8) * src.s * u;
-        const x = src.x + (Math.sin(p.life * 5 + p.w) * 4 + p.life * 16 * (src.x < this._W / 2 ? 1 : -1)) * u;
-        g3.fillStyle(0x8f7f9c, 0.30 * (1 - p.life) * Math.min(1, p.life * 8));
-        g3.fillRect(snap(x - size / 2), snap(src.y - p.life * 46 * u), snap(size) || S, snap(size * 0.8) || S);
-      }
-    }
+    this._smokeGfx.clear();
+    drawSmoke(this._smokeGfx, this._smoke, Math.min(delta, 100), 0x8f7f9c);
   }
 }
 
+// ═══════════════════════════════════════════════════════
+// THE TITLE AND THE OPENING — their pictures and what moves in them
+// ═══════════════════════════════════════════════════════
+// Seen at eye level, unlike the rest of the game: the title from the south
+// road, the first sight of the village from the west road, where the player
+// wakes. Same village, same renderer as the towns (tools/art/opening.py).
+// All positions below are in painted pixels of a 900 x 420 picture.
+const OPENING_FILES = ['title', 'dawn', 'lights', 'land', 'earth', 'blades0', 'blades1', 'blades2', 'beetle', 'hands0', 'hands4'];
+function preloadOpening(scene) {
+  OPENING_FILES.forEach((k) => { if (!scene.textures.exists('op_' + k)) scene.load.image('op_' + k, 'assets/opening/' + k + '.png'); });
+  if (!scene.cache.json.exists('opening')) scene.load.json('opening', 'assets/opening/opening.json');
+}
 
-// ═══════════════════════════════════════════════════════════════════════
-//  MENU PICTURE — the title screen's painting of Wyrdów
-// ═══════════════════════════════════════════════════════════════════════
-// Painted pixel by pixel on a small canvas, then enlarged with hard edges,
-// so the menu is real pixel art at any window size. Everything is placed
-// from three numbers: cx (middle), hy (the horizon) and u (one unit =
-// 1/240 of the picture's height). Returns where the living parts go
-// (flames, eyes, chimneys, windows); MainMenuScene animates those on top.
-function paintMenuPicture(ctx, w, h) {
-  const u = h / 240;
-  const cx = Math.round(w / 2);
-  const hy = Math.round(h * 0.585);
-  const img = ctx.createImageData(w, h);
-  const D = img.data;
-
-  // ── small tools ─────────────────────────────────────────────────────
-  let seed = 7331;
-  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
-  const rgb = (n) => [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-  const clamp01 = (v) => Math.max(0, Math.min(1, v));
-  const set = (x, y, c, a = 1) => {
-    x |= 0; y |= 0;
-    if (x < 0 || y < 0 || x >= w || y >= h) return;
-    const i = (y * w + x) * 4;
-    D[i] = D[i] * (1 - a) + c[0] * a; D[i + 1] = D[i + 1] * (1 - a) + c[1] * a;
-    D[i + 2] = D[i + 2] * (1 - a) + c[2] * a; D[i + 3] = 255;
+// A stage is a container that covers the window whatever its shape. The
+// picture is enlarged twice with hard edges first, so its pixels stay crisp
+// at every size.
+function makeStage(scene, depth, cut = 0.5) {            // cut: how much of what does not fit is lost at the top
+  const art = scene.cache.json.get('opening');
+  const st = scene.add.container(0, 0).setDepth(depth);
+  st.art = art;
+  st.fit = () => {
+    const W = scene.cameras.main.width, H = scene.cameras.main.height;
+    const s = Math.max(W / art.w, H / art.h);
+    st.setScale(s).setPosition((W - art.w * s) / 2, (H - art.h * s) * cut);
+    st.view = { x: -st.x / s, y: -st.y / s, w: W / s, h: H / s, s };   // the part on screen
   };
-  const box = (x, y, bw, bh, c, a = 1) => {
-    x = Math.round(x); y = Math.round(y);
-    for (let j = 0; j < Math.max(1, Math.round(bh)); j++)
-      for (let i = 0; i < Math.max(1, Math.round(bw)); i++) set(x + i, y + j, c, a);
+  st.fit();
+  const made = [];
+  st.picture = (name, x = 0, y = 0) => {
+    const key = 'op_' + name, big = key + '_x2';
+    if (!scene.textures.exists(big)) {
+      const src = scene.textures.get(key).getSourceImage();
+      const c = scene.textures.createCanvas(big, src.width * 2, src.height * 2), g = c.getContext();
+      g.imageSmoothingEnabled = false;
+      g.drawImage(src, 0, 0, src.width * 2, src.height * 2);
+      c.refresh();
+    }
+    if (!made.includes(big)) made.push(big);
+    const im = scene.add.image(x, y, big).setOrigin(0).setScale(0.5);
+    st.add(im);
+    return im;
   };
-  // Ordered dithering: the checkered blending old pixel painters used
-  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  const dith = (x, y) => (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5;
-  // Smooth repeatable noise for ridges and road edges
-  const noise = (x, s) => Math.sin(x * 0.071 + s) * 0.5 + Math.sin(x * 0.173 + s * 2.1) * 0.3
-    + Math.sin(x * 0.41 + s * 3.7) * 0.2;
-
-  // ── sky: bruised purple down to an ember horizon ────────────────────
-  const SKY = [[0, 0x0a0615], [0.3, 0x150d2b], [0.55, 0x2a1a45], [0.75, 0x4d2a50],
-    [0.89, 0x7d4148], [1, 0xad6238]].map(([t, c]) => [t, rgb(c)]);
-  const skyAt = (t) => {
-    let i = 0; while (i < SKY.length - 2 && t > SKY[i + 1][0]) i++;
-    return mix(SKY[i][1], SKY[i + 1][1], clamp01((t - SKY[i][0]) / (SKY[i + 1][0] - SKY[i][0])));
+  st.glow = (x, y, r, alpha, cold) => {
+    const key = cold ? 'op_glow_cold' : 'op_glow_warm';
+    if (!scene.textures.exists(key)) {
+      const c = scene.textures.createCanvas(key, 128, 128), g = c.getContext();
+      const q = g.createRadialGradient(64, 64, 0, 64, 64, 64), rgb = cold ? '130,160,230' : '255,150,50';
+      q.addColorStop(0, cold ? 'rgba(200,222,255,0.7)' : 'rgba(255,214,130,0.75)');
+      q.addColorStop(0.45, `rgba(${rgb},0.28)`); q.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = q; g.fillRect(0, 0, 128, 128); c.refresh();
+    }
+    const im = scene.add.image(x, y, key).setDisplaySize(r * 2, r * 2).setAlpha(alpha).setBlendMode(Phaser.BlendModes.ADD);
+    im._base = alpha; im._ph = x * 0.7;
+    st.add(im);
+    return im;
   };
-  const BANDS = 22;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const t = clamp01(y / hy);
-    set(x, y, skyAt(clamp01((Math.floor(t * BANDS + dith(x, y) + 0.5)) / BANDS)));
-  }
-  // stars, thinning toward the glow
-  for (let i = 0; i < w * 0.34; i++) {
-    const x = Math.floor(rnd() * w), y = Math.floor(rnd() * rnd() * hy * 0.8);
-    const big = rnd() < 0.1;
-    set(x, y, rgb(big ? 0xfff0d8 : 0xc9c4e6), big ? 0.95 : 0.3 + rnd() * 0.5);
-    if (big) [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, b]) => set(x + a, y + b, rgb(0xb8a8d8), 0.35));
-  }
+  st.brush = () => { const g = scene.add.graphics(); st.add(g); return g; };
+  // The enlarged copies are only needed here; the towns want the memory
+  scene.events.once('shutdown', () => made.forEach((k) => { if (scene.textures.exists(k)) scene.textures.remove(k); }));
+  return st;
+}
 
-  // ── the moon, low and too large, behind the idol ────────────────────
-  const mx = cx, my = hy - 45 * u, mr = 35 * u;
-  for (let y = Math.floor(my - mr * 2.2); y < my + mr * 2.2; y++)
-    for (let x = Math.floor(mx - mr * 2.2); x < mx + mr * 2.2; x++) {
-      const d = Math.hypot(x - mx, y - my) / mr;
-      if (d <= 1) {
-        const shade = clamp01(0.5 + (y - my) / mr * 0.42 + noise(x * 1.7 + y * 0.9, 2) * 0.16 + dith(x, y) * 0.22);
-        set(x, y, mix(rgb(0xf0cf94), rgb(0xc07f48), Math.round(shade * 5) / 5));
-      } else if (d < 2.2) {
-        const a = Math.pow(1 - (d - 1) / 1.2, 2) * 0.42 + dith(x, y) * 0.07;
-        if (a > 0.02) set(x, y, rgb(0xd08a50), a);
+// Flames in whole painted pixels. s = size, 1 is a small lamp.
+function drawFlames(g, flames, t) {
+  flames.forEach((o, i) => {
+    const k = Math.floor(t / 110) + i * 7, s = o.s;               // ~9 frames a second
+    const flick = [0, 1, 0, 2, 1, 0, 2, 1][k % 8];
+    const tongue = (half, tall, col) => {
+      g.fillStyle(col, 1);
+      const rows = Math.max(1, Math.round(tall));
+      for (let r = 0; r < rows; r++) {
+        const q = r / rows;                                        // 0 = bowl, 1 = tip
+        const wd = half * Math.sin(Math.PI * (0.32 + q * 0.68)) * 1.1;
+        const lean = (flick - 1) * q * q * 2.2 * s + Math.sin(k * 0.9 + q * 5) * q * s * 0.8;
+        g.fillRect(Math.round(o.x + lean - wd), Math.round(o.y) - r - 1, Math.max(1, Math.round(wd * 2)), 1);
       }
-    }
-  [[-12, -8, 6], [9, 4, 8], [-6, 13, 5], [16, -14, 4]].forEach(([dx, dy, r]) => {
-    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++)
-      if (x * x + y * y < r * r && dith(x + 40, y + 40) > -0.1) set(mx + (dx + x) * u, my + (dy + y) * u, rgb(0xb87a48), 0.4);
+    };
+    tongue(3.8 * s, (8 + flick) * s, 0xc8501e);
+    tongue(2.8 * s, (6.2 + flick) * s, 0xf08a2c);
+    tongue(1.5 * s, (4 + flick * 0.6) * s, 0xffdc78);
   });
+}
 
-  // ── hills and the forest edge ───────────────────────────────────────
-  const ridge = (base, amp, s, col, top) => {
-    for (let x = 0; x < w; x++) {
-      const y0 = Math.round(base - (noise(x / u, s) * 0.5 + 0.5) * amp);
-      for (let y = y0; y <= hy + 2; y++) set(x, y, y === y0 ? top : col);
+// Chimney smoke. Each source: { x, y, s = size, dx = drift }
+function drawSmoke(g, sources, delta, tint) {
+  for (const src of sources) {
+    src.puffs = src.puffs || [];
+    src.wait = (src.wait || 0) - delta;
+    if (src.wait <= 0) { src.puffs.push({ life: 0, w: Math.random() * 6 }); src.wait = 380 + Math.random() * 260; }
+    for (let i = src.puffs.length - 1; i >= 0; i--) {
+      const p = src.puffs[i]; p.life += delta / 7000;
+      if (p.life >= 1) { src.puffs.splice(i, 1); continue; }
+      const size = Math.max(1, Math.round((2.5 + p.life * 9) * src.s));
+      const x = src.x + (Math.sin(p.life * 5 + p.w) * 3 + p.life * 18 * src.dx) * src.s;
+      g.fillStyle(tint, 0.30 * (1 - p.life) * Math.min(1, p.life * 8));
+      g.fillRect(Math.round(x - size / 2), Math.round(src.y - p.life * 52 * src.s), size, Math.max(1, Math.round(size * 0.8)));
+      g.fillRect(Math.round(x - size / 2 + size * 0.3), Math.round(src.y - p.life * 52 * src.s - size * 0.4), Math.max(1, Math.round(size * 0.6)), Math.max(1, Math.round(size * 0.6)));
     }
-  };
-  ridge(hy - 4 * u, 15 * u, 1.3, rgb(0x3a2140), rgb(0x5a3048));
-  ridge(hy - 1 * u, 9 * u, 4.1, rgb(0x271734), rgb(0x3c2140));
-  const spruce = (x, y, th, col, lit) => {
-    const half = th * 0.24;
-    for (let j = 0; j < th; j++) {
-      const t = j / th;                             // 0 = tip
-      const tier = (t * 5.2) % 1;                   // branches step outward
-      const r = Math.max(0.5, half * t * (0.62 + tier * 0.5));
-      for (let i = -Math.round(r); i <= Math.round(r); i++) set(x + i, y - th + j, col);
-      // the side toward the moon catches a little light
-      if (lit && tier > 0.72) set(x + (x < cx ? 1 : -1) * Math.round(r), y - th + j, lit, 0.75);
-    }
-  };
-  const wood = (y, minH, maxH, step, col, lit, gap) => {
-    for (let x = -6; x < w + 6; x += step * u * (0.6 + rnd() * 0.8)) {
-      const far = clamp01((Math.abs(x - cx) / u - gap) / 95);
-      if (Math.abs(x - cx) < gap * u) continue;     // keep the moon clear
-      spruce(Math.round(x), Math.round(y + rnd() * 2 * u), (minH + (maxH - minH) * far) * (0.72 + rnd() * 0.5) * u, col, lit);
-    }
-  };
-  wood(hy + 1 * u, 9, 30, 5, rgb(0x1b1128), rgb(0x46283c), 34);
-  wood(hy + 4 * u, 11, 45, 8, rgb(0x100b1a), rgb(0x33203a), 62);
-
-  // ── the ground and the five roads ───────────────────────────────────
-  const C = { x: cx, y: hy + 25 * u };              // where the roads meet
-  const roads = [
-    { x: cx + 4 * u, y: h + 30 * u, w0: 13, w1: 62 },          // toward us
-    { x: cx - 215 * u, y: hy + 60 * u, w0: 11, w1: 26 },       // front left
-    { x: cx + 215 * u, y: hy + 54 * u, w0: 11, w1: 24 },       // front right
-    { x: cx - 96 * u, y: hy + 1 * u, w0: 9, w1: 2.2 },         // to the hills
-    { x: cx + 108 * u, y: hy + 1 * u, w0: 9, w1: 2.2 },        // to the hills
-  ];
-  const SQ = 2.1;                                   // ground is seen aslant
-  for (let y = hy; y < h; y++) for (let x = 0; x < w; x++) {
-    const depth = (y - hy) / (h - hy);
-    let c = mix(rgb(0x33301c), rgb(0x10150d), clamp01(depth * 1.25 + dith(x, y) * 0.16));
-    const patch = noise(x * 0.9 / u + y * 2.3 / u, 6) + noise(y * 3.1 / u - x * 0.5 / u, 9);
-    if (patch > 0.52) c = mix(c, rgb(0x3e4a22), 0.32);
-    else if (patch < -0.6) c = mix(c, rgb(0x2a1c12), 0.45);
-    let road = 0, rut = 0;
-    for (const r of roads) {
-      const vx = r.x - C.x, vy = (r.y - C.y) * SQ, L2 = vx * vx + vy * vy;
-      const qx = x - C.x, qy = (y - C.y) * SQ;
-      const t = clamp01((qx * vx + qy * vy) / L2);
-      const off = (qx * vy - qy * vx) / Math.sqrt(L2);
-      const dist = Math.hypot(qx - vx * t, qy - vy * t);
-      const half = (r.w0 + (r.w1 - r.w0) * t) * u;
-      const edge = half * (1 + noise(t * 160 + r.x, 3) * 0.13);
-      if (dist < edge) {
-        road = Math.max(road, dist > edge * 0.86 ? 0.55 : 1);
-        if (t > 0.08 && Math.abs(Math.abs(off) - half * 0.42) < half * 0.09) rut = 1;
-      }
-    }
-    if (road) {
-      let rc = mix(rgb(0x6d4a2a), rgb(0x3a2618), clamp01(depth * 1.05 + dith(x, y) * 0.24));
-      if (rut) rc = mix(rc, rgb(0x20140c), 0.45);
-      c = mix(c, rc, road);
-    }
-    // firelight from the crossroads reaches the ground around it
-    const dl = Math.hypot(x - C.x, (y - C.y) * SQ) / (74 * u);
-    const lit = Math.pow(clamp01(1 - dl), 1.6);
-    if (lit > 0) c = mix(c, rgb(road ? 0xe09a48 : 0x9a7a34), Math.round((lit * 0.72 + dith(x, y) * 0.1) * 9) / 9 > 0
-      ? clamp01(Math.round((lit * 0.72 + dith(x, y) * 0.1) * 9) / 9) : 0);
-    set(x, y, c);
   }
-  // grass, thicker and taller toward us
-  for (let i = 0; i < w * 3.2; i++) {
-    const y = hy + 3 * u + Math.pow(rnd(), 0.8) * (h - hy), x = rnd() * w;
-    const near = (y - hy) / (h - hy);
-    if (Math.abs(x - cx) < (16 + near * 58) * u && y > C.y) continue;
-    const col = rgb([0x2c3a1a, 0x3d4d22, 0x1d2814][Math.floor(rnd() * 3)]);
-    for (let j = 0; j < 1 + near * 3.2 * u; j++) set(x + (j > 1 ? (rnd() < 0.5 ? 1 : 0) : 0), y - j, col, 0.85);
-  }
-
-  // ── cottages: steep roofs, log walls, a window either side of the door ─
-  const smoke = [], windows = [];
-  const cottage = (hx, by, s, o = {}) => {
-    const W0 = 48 * s * u, wallH = 15 * s * u, roofH = 25 * s * u, eave = 4.5 * s * u;
-    const lean = o.lean || 0, dim = o.dim || 0;     // dim: distance haze
-    const haze = (c) => mix(c, rgb(0x2a1830), dim);
-    const X = (x, y) => hx + x + (by - y) * lean;   // leaning houses lean whole
-    const toward = hx < cx ? 1 : -1;                // the side facing the fire
-    // shadow, thrown away from the fire
-    for (let j = 0; j < 5 * s * u; j++) box(hx - W0 / 2 - (toward > 0 ? 9 * s * u - j : 2), by + j * 0.6, W0 + 9 * s * u, 1, rgb(0x080608), 0.42);
-    // log wall
-    for (let y = Math.round(by - wallH); y < by; y++) {
-      const row = Math.floor((by - y) / Math.max(1.5, 2.6 * s * u));
-      for (let x = -W0 / 2; x < W0 / 2; x++) {
-        const side = clamp01(0.5 + toward * x / W0);
-        let c = mix(rgb(row % 2 ? 0x33211a : 0x412a1c), rgb(0x7a4c28), side * 0.55);
-        if (((by - y) % Math.max(2, Math.round(2.6 * s * u))) < 1) c = mix(c, rgb(0x140c0a), 0.6);
-        set(X(x, y), y, haze(c));
-      }
-    }
-    // log ends at the corners
-    for (let k = 0; k < 5; k++) [-1, 1].forEach(sd =>
-      box(X(sd * (W0 / 2 + 0.6 * s * u) - (sd < 0 ? 1 : 0), by - k * 3 * s * u), by - 2 * s * u - k * 3 * s * u, 2 * s * u, 1.6 * s * u, haze(rgb(0x4a3020))));
-    // door with blue thread on the frame, and the folk paper-cut beside it
-    const dw = 6.5 * s * u, dh = 11 * s * u;
-    box(X(-dw / 2 - 1, by - dh / 2), by - dh - 1, dw + 2, dh + 1, haze(rgb(0x5a3a22)));
-    box(X(-dw / 2, by - dh / 2), by - dh, dw, dh, haze(rgb(0x1a0f0c)));
-    if (s > 0.8) {
-      for (let j = 0; j < dh; j += 2) set(X(-dw / 2 - 1, by - j), by - j, rgb(0x5f86b4), 0.9);
-      [-1, 1].forEach(sd => {
-        const qx = X(sd * 8.2 * s * u, by - 8 * s * u), qy = by - 8 * s * u, q = Math.round(1.9 * s * u);
-        for (let j = -q; j <= q; j++) for (let i = -(q - Math.abs(j)); i <= q - Math.abs(j); i++)
-          if ((i + j) % 2 === 0) set(qx + i, qy + j, haze(rgb(0xa8322a)), 0.95);
-      });
-    }
-    // equal windows, one each side
-    [-1, 1].forEach(sd => {
-      const ww = Math.max(2, Math.round(7 * s * u)), wh = Math.max(2, Math.round(6.4 * s * u));
-      const wx = Math.round(X(sd * 15.5 * s * u, by - 9 * s * u) - ww / 2), wy = Math.round(by - 12.4 * s * u);
-      box(wx - 1, wy - 1, ww + 2, wh + 2, haze(rgb(0x20120c)));
-      for (let j = 0; j < wh; j++) for (let i = 0; i < ww; i++)
-        set(wx + i, wy + j, mix(rgb(0xffd98c), rgb(0xe08a34), clamp01(j / wh + dith(i, j) * 0.5)));
-      if (s > 0.8) { box(wx + (ww >> 1), wy, 1, wh, rgb(0x3a2010)); box(wx, wy + (wh >> 1), ww, 1, rgb(0x3a2010)); }
-      windows.push({ x: wx + ww / 2, y: wy + wh / 2, r: 13 * s * u });
-      // light spilling on the grass
-      for (let j = 0; j < 6 * s * u; j++) box(wx - j * 0.5, by + 1 + j, ww + j, 1, rgb(0xd88a3a), 0.2 * (1 - j / (6 * s * u)));
-    });
-    // the roof: rows of thatch, ragged at the eaves, ridge catching the moon
-    const top = by - wallH - roofH + 2 * s * u;
-    for (let j = 0; j < roofH; j++) {
-      const t = j / roofH, y = Math.round(top + j);
-      const half = (W0 / 2 + eave) * (0.4 + 0.6 * t);
-      for (let i = -Math.round(half); i <= Math.round(half); i++) {
-        const row = Math.floor(j / Math.max(2, 3.1 * s * u));
-        const side = clamp01(0.5 + toward * i / (half * 2));
-        let c = mix(rgb(row % 2 ? 0x2e1f1a : 0x3a2820), rgb(0x8a5c30), side * side * 0.55);
-        if ((j % Math.max(2, Math.round(3.1 * s * u))) < 1) c = mix(c, rgb(0x120b0c), 0.5);
-        if ((i * 7 + row * 5) % 6 === 0) c = mix(c, rgb(0x120b0c), 0.28);
-        if (t > 0.93 && (i * 13 + 7) % 5 < 2) continue;           // ragged eave
-        if (Math.abs(i) > half - 1.2) c = mix(c, rgb(toward * i > 0 ? 0xc98a4c : 0x120b0c), 0.6);
-        set(X(i, y), y, haze(c));
-      }
-    }
-    for (let i = -Math.round(W0 * 0.23); i <= W0 * 0.23; i++) set(X(i, top), top, haze(rgb(0xb98652)));
-    // crossed beams at the ridge ends — sparogi
-    if (s > 0.8) [-1, 1].forEach(sd => { for (let k = 0; k < 5 * s * u; k++) {
-      set(X(sd * W0 * 0.23 + k * 0.55, top - k), top - k, haze(rgb(0x4a3020)));
-      set(X(sd * W0 * 0.23 - k * 0.55, top - k), top - k, haze(rgb(0x4a3020)));
-    } });
-    if (o.chimney) {
-      const chx = X(o.chimney * W0 * 0.14, top), chy = top - 6 * s * u;
-      box(chx, chy, 5 * s * u, 9 * s * u, haze(rgb(0x3c3038)));
-      box(chx - 1, chy, 5 * s * u + 2, 1.5 * s * u, haze(rgb(0x5a4850)));
-      smoke.push({ x: chx + 2.5 * s * u, y: chy - 1, s });
-    }
-  };
-  const fence = (x0, y0, x1, y1, n) => {
-    for (let i = 0; i <= n; i++) {
-      const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
-      box(x, y - (8 + rnd() * 3) * u, 1.4 * u, 10 * u, rgb(0x231610));
-    }
-    for (let k = 0; k < 2; k++) for (let t = 0; t <= 1; t += 1 / Math.max(1, Math.abs(x1 - x0)))
-      set(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - (3 + k * 3.4) * u + Math.sin(t * 26 + k) * 0.8, rgb(0x33211a));
-  };
-  cottage(cx - 124 * u, hy + 10 * u, 0.56, { dim: 0.42, chimney: -1 });
-  cottage(cx + 62 * u, hy + 8 * u, 0.44, { dim: 0.5 });
-  cottage(cx - 74 * u, hy + 13 * u, 0.5, { dim: 0.42 });
-  fence(cx - 196 * u, hy + 40 * u, cx - 138 * u, hy + 33 * u, 9);
-  cottage(cx - 168 * u, hy + 35 * u, 1.2, { chimney: 1 });
-  cottage(cx + 158 * u, hy + 39 * u, 1.25, { chimney: -1, lean: 0.17 });   // Baba's
-  fence(cx + 112 * u, hy + 36 * u, cx + 126 * u, hy + 41 * u, 3);
-
-  // ── a wayside shrine and a signpost by the roads ────────────────────
-  const shx = cx - 78 * u, shy = hy + 51 * u;
-  box(shx - 5 * u, shy - 2 * u, 11 * u, 3 * u, rgb(0x3a3842));
-  box(shx - 3 * u, shy - 20 * u, 7 * u, 19 * u, rgb(0x575462));
-  box(shx - 3 * u, shy - 20 * u, 1.5 * u, 19 * u, rgb(0x7a7488));
-  for (let j = 0; j < 7 * u; j++) box(shx - j * 0.75 + 0.5, shy - 27 * u + j, j * 1.5 + 1, 1, rgb(j % 2 ? 0x4a3038 : 0x5e3c44));
-  box(shx - 1 * u, shy - 16 * u, 3 * u, 5 * u, rgb(0xbfd8ff));
-  box(shx, shy - 14 * u, 1 * u, 3 * u, rgb(0xffffff));
-  windows.push({ x: shx + 0.5 * u, y: shy - 13 * u, r: 15 * u, cold: true });
-  const sgx = cx + 74 * u, sgy = hy + 53 * u;
-  box(sgx, sgy - 21 * u, 2 * u, 22 * u, rgb(0x6a4a2e));
-  box(sgx - 10 * u, sgy - 20 * u, 17 * u, 5 * u, rgb(0x9a6c3e)); box(sgx - 12 * u, sgy - 18.6 * u, 2 * u, 2.4 * u, rgb(0x9a6c3e));
-  box(sgx - 10 * u, sgy - 16 * u, 17 * u, 1 * u, rgb(0x4a3020)); box(sgx - 7 * u, sgy - 18 * u, 10 * u, 1 * u, rgb(0x4a3020));
-  box(sgx - 4 * u, sgy - 13 * u, 16 * u, 4.4 * u, rgb(0x7e5632)); box(sgx + 12 * u, sgy - 12 * u, 2 * u, 2.2 * u, rgb(0x7e5632));
-  box(sgx - 4 * u, sgy - 9.6 * u, 16 * u, 1 * u, rgb(0x3e2818));
-
-  // ── the idol: straw, iron and ribbon, against the moon ──────────────
-  const ix = C.x, iy = C.y;
-  for (let y = -6; y <= 6; y++) for (let x = -24; x <= 24; x++) {
-    const e = (x * x) / 576 + (y * y) / 36;
-    if (e <= 1) box(ix + x * u, iy + (2 + y) * u, u + 0.5, u + 0.5, mix(rgb(0x7d7068), rgb(0x2a2428), clamp01(e * 0.6 + (y + 6) / 26 + dith(x + 30, y + 30) * 0.2)));
-  }
-  const strawL = rgb(0xd9a85a), straw = rgb(0xa87a3c), strawD = rgb(0x5a3c20), iron = rgb(0x2b2a34), ironL = rgb(0x6a6878);
-  for (let j = 0; j < 72; j++) for (let i = -4; i <= 4; i++) {           // body
-    const k = (i + 4) / 8, y = iy - j * u;
-    let c = k < 0.25 ? strawL : (k > 0.7 ? strawD : straw);
-    if ((j * 3 + i * 5) % 7 === 0) c = mix(c, strawD, 0.6);
-    box(ix + i * u, y, u + 0.5, u + 0.5, c);
-  }
-  for (let i = -13; i <= 13; i++) for (let j = 0; j < 9 - Math.abs(i) * 0.25; j++)   // straw skirt
-    if ((i * 5 + j) % 4 !== 0) box(ix + i * (0.55 + j * 0.07) * u, iy - (9 - j) * u, u, u, i % 3 ? straw : strawD);
-  [12, 30, 48].forEach(j => { box(ix - 5 * u, iy - j * u, 11 * u, 3 * u, iron); box(ix - 5 * u, iy - j * u, 11 * u, u, ironL); });
-  box(ix - 31 * u, iy - 60 * u, 63 * u, 5.5 * u, strawD);                // arms
-  box(ix - 31 * u, iy - 60 * u, 63 * u, 2.6 * u, straw); box(ix - 31 * u, iy - 60 * u, 63 * u, 1 * u, strawL);
-  [-34, 29].forEach(x => { box(ix + x * u, iy - 62 * u, 6 * u, 9.5 * u, iron); box(ix + x * u, iy - 62 * u, 6 * u, 1.2 * u, ironL); });
-  [-26, -19, -12, 12, 19, 26].forEach((x, n) => {                        // ribbons
-    const len = [26, 34, 20, 23, 31, 27][n];
-    for (let j = 0; j < len; j += 0.5) box(ix + (x + Math.sin(j * 0.22 + n) * 1.6) * u, iy - (55 - j) * u, 1.3 * u, u, rgb(j > len - 5 ? 0x6e1c1c : (n % 2 ? 0xb4342c : 0x8c2622)));
-  });
-  for (let j = 0; j < 34; j += 0.5) box(ix + Math.sin(j * 0.3) * 1.6 * u, iy - (54 - j) * u, 1.6 * u, u, rgb(0xc0392e));
-  for (let y = -12; y <= 12; y++) for (let x = -12; x <= 12; x++) {      // face
-    const d = Math.hypot(x, y); if (d > 11.6) continue;
-    const c = d > 9 ? strawD : mix(strawL, straw, clamp01(0.5 + (x + y) / 20 + dith(x + 30, y + 30) * 0.5));
-    box(ix + x * u, iy - (76 - y) * u, u + 0.5, u + 0.5, c);
-  }
-  for (let a = -1.25; a <= 1.25; a += 0.03) {                            // iron crown
-    const r = 16.5; box(ix + Math.sin(a) * r * u, iy - (77 + Math.cos(a) * r) * u, 1.8 * u, 1.8 * u, Math.abs(a) < 0.7 ? ironL : iron);
-  }
-  [-0.95, -0.48, 0, 0.48, 0.95].forEach(a => { for (let k = 0; k < 8; k++)
-    box(ix + Math.sin(a) * (17 + k) * u, iy - (77 + Math.cos(a) * (17 + k)) * u, Math.max(1, (2.4 - k * 0.25) * u), u, k < 3 ? ironL : iron); });
-  [-5, 4].forEach(x => { box(ix + (x - 1) * u, iy - 80 * u, 4 * u, 4 * u, rgb(0x1a0c08)); });
-  // offerings: candles round the foot
-  const flames = [];
-  [[-17, 4, 5], [-11, 6.5, 7], [12, 6.5, 6], [18, 4, 4], [3, 8, 4]].forEach(([x, y, t]) => {
-    box(ix + x * u, iy + (y - t) * u, 1.8 * u, t * u, rgb(0xe8dcc0)); flames.push({ x: ix + (x + 0.9) * u, y: iy + (y - t) * u, s: 0.55 });
-  });
-  // the two braziers
-  [-40, 40].forEach(x => {
-    for (let i = -7; i <= 7; i++) box(ix + (x + i) * u, iy + (1 + (i * i) / 60) * u, u + 0.5, (4 - (i * i) / 16) * u, i < -2 ? rgb(0xb06a3c) : rgb(0x5a3220));
-    [-5, 4].forEach(l => box(ix + (x + l) * u, iy + 4 * u, 1.4 * u, 7 * u, iron));
-    flames.push({ x: ix + (x + 0.5) * u, y: iy + 1 * u, s: 1.7 });
-  });
-  // the crow, on the left arm, already looking at you
-  const bk = rgb(0x0a0910), bl = rgb(0x2b3350), kx = ix - 27 * u, ky = iy - 60 * u;
-  [[-5, -5, 10, 4], [-4, -7, 7, 3], [-9, -4, 5, 2], [3, -10, 5, 5], [8, -8, 3, 1.4], [-1, -1, 1, 2], [2, -1, 1, 2]]
-    .forEach(([a, b, c, d]) => box(kx + a * u, ky + b * u, c * u, d * u, bk));
-  box(kx - 3 * u, ky - 6 * u, 5 * u, 1 * u, bl);
-  box(kx + 5 * u, ky - 9 * u, 1.2 * u, 1.2 * u, rgb(0xffb347));
-
-  // ── reeds close to us, framing the picture ──────────────────────────
-  const reed = rgb(0x07050c);
-  for (let i = 0; i < w * 1.5; i++) {
-    const side = rnd() < 0.5 ? -1 : 1, t = Math.pow(rnd(), 1.5);         // 0 = very edge
-    const x = side < 0 ? t * w * 0.33 : w - t * w * 0.33;
-    const len = (1 - t) * (0.45 + rnd() * 0.75) * 58 * u + 3 * u, bend = (rnd() - 0.5) * 12 * u;
-    for (let j = 0; j < len; j++) {
-      const q = j / len; set(x + bend * q * q, h - j, reed); if (q < 0.55) set(x + bend * q * q + 1, h - j, reed);
-    }
-    if (rnd() < 0.05 && len > 34 * u) box(x + bend - 0.5 * u, h - len - 5 * u, 2 * u, 7 * u, reed);  // cattail
-  }
-  for (let y = Math.round(h * 0.86); y < h; y++) for (let x = 0; x < w; x++)
-    set(x, y, reed, clamp01((y - h * 0.86) / (h * 0.14)) * 0.55);        // the foot of the picture falls dark
-  // a quiet frame: corners a shade darker
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const d = Math.hypot((x - cx) / (w * 0.5), (y - h / 2) / (h * 0.5));
-    const a = clamp01((d - 0.95) / 0.5) * 0.5 + dith(x, y) * 0.03;
-    if (a > 0.02) set(x, y, reed, a);
-  }
-
-  ctx.putImageData(img, 0, 0);
-  return {
-    idol: { x: ix, y: iy }, u, smoke, windows, flames,
-    eyes: [{ x: ix - 4 * u, y: iy - 78 * u }, { x: ix + 5 * u, y: iy - 78 * u }],
-    moon: { x: mx, y: my, r: mr }, horizon: hy,
-  };
 }
 const config = {
   type: Phaser.AUTO,

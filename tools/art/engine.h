@@ -39,18 +39,21 @@ Mat material(int m,V p,V n);
 extern std::vector<Light> LIGHTS; extern bool SPR; extern V MOON;
 static const F KX=32,KY=16,KZ=39.2f;
 static const V VIEW=norm(V(1,1,.8165f));
+// a second camera: a person standing (or lying) in the village
+static bool PERSP=false;static V CO,CR,CU,CF;static F CFL=500,FARZ=60;int tagOf(int m,V p);
+static void lookAt(V o,V t,F f){PERSP=true;CO=o;CF=norm(t-o);CR=norm(V(-CF.y,CF.x,0));CU=norm(V(0,0,1)-CF*CF.z);CFL=f;}
 struct Px{V sk,gd,mo,lp,em;F a,d;V n;int m;Px():a(0),d(0),m(-1){}};
 static F softShadow(V p,V l,F maxt){F r=1,t=.06f;for(int i=0;i<34&&t<maxt;i++){int m;F d=map(p+l*t,OCC,m);if(d<.004f)return 0;r=fminf(r,9*d/t);t+=clampf(d,.05f,.7f);}return sat(r);}
 static Px trace(F sx,F sy,F zmax){
- F bx=(sx/KX+sy/KY)*.5f,by=(sy/KY-sx/KX)*.5f;V o=V(bx,by,0)+VIEW*(zmax/VIEW.z);V d=VIEW*-1;F t=0;Px r;F tm=(zmax+.9f)/VIEW.z;int m=0;bool hit=false;
- for(int i=0;i<190&&t<tm;i++){F q=map(o+d*t,VIS,m);if(q<.003f){hit=true;break;}t+=q*.8f;}
- if(!hit||(SPR&&m==0))return r;V p=o+d*t;const F e=.008f;int k;V n=norm(V(map(p+V(e,0,0),VIS,k)-map(p-V(e,0,0),VIS,k),map(p+V(0,e,0),VIS,k)-map(p-V(0,e,0),VIS,k),map(p+V(0,0,e),VIS,k)-map(p-V(0,0,e),VIS,k)));
+ F bx=(sx/KX+sy/KY)*.5f,by=(sy/KY-sx/KX)*.5f;V o=V(bx,by,0)+VIEW*(zmax/VIEW.z);V d=VIEW*-1;F t=0;Px r;F tm=(zmax+.9f)/VIEW.z;int m=0;bool hit=false;if(PERSP){o=CO;d=norm(CF*CFL+CR*sx-CU*sy);tm=FARZ;}
+ for(int i=0;i<(PERSP?620:190)&&t<tm;i++){V x=o+d*t;if(PERSP&&x.z>9&&d.z>0)break;F q=map(x,VIS,m);if(q<(PERSP?.0012f+.0009f*t:.003f)){hit=true;break;}t+=q*(PERSP?.72f:.8f);}
+ if(!hit||(SPR&&m==0))return r;V p=o+d*t;const F e=PERSP?.004f+.0009f*t:.008f;int k;V n=norm(V(map(p+V(e,0,0),VIS,k)-map(p-V(e,0,0),VIS,k),map(p+V(0,e,0),VIS,k)-map(p-V(0,e,0),VIS,k),map(p+V(0,0,e),VIS,k)-map(p-V(0,0,e),VIS,k)));
  Mat M=material(m,p,n);F ao=0;{F w=1,W=0;for(int i=1;i<=5;i++){F h=.025f*i*i+.03f;int j;F q=map(p+n*h,OCC,j);ao+=w*sat(q/h);W+=w;w*=.8f;}ao/=W;ao=sat(mixf(-.2f,1,ao));}
  F nl=dot(n,MOON);F sh=nl>0?softShadow(p+n*.025f,MOON,9):0;
  r.sk=M.a*((.5f+.5f*n.z)*ao);r.gd=M.a*((.5f-.5f*n.z)*ao);r.mo=M.a*(sat(nl)*sh);
  if(M.gloss>0){V hv=norm(MOON+VIEW);F g=powf(sat(dot(n,hv)),18)*M.gloss;r.mo=r.mo+V(1,1,1)*(g*sh);}
  for(auto&L:LIGHTS){V v=L.p-p;F q=len(v);if(q>L.r)continue;V u=v*(1/fmaxf(q,.01f));F nd=sat(dot(n,u)*.7f+.3f);F at=1-q/L.r;at*=at;r.lp=r.lp+M.a*L.c*(nd*at*mixf(.35f,1,ao));}
- r.em=M.e;r.a=1;r.d=dot(p,VIEW);r.n=n;r.m=m;return r;}
+ r.em=M.e;r.a=1;r.d=PERSP?-6*logf(fmaxf(t,.01f)):dot(p,VIEW);r.n=n;r.m=PERSP?tagOf(m,p):m;return r;}
 static const int CH=21;
 static void render(const char*out,int x0,int y0,int w,int h,int ss,F zmax){
  std::vector<F> buf((size_t)w*h*CH);

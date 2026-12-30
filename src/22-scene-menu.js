@@ -36,6 +36,7 @@ class MainMenuScene extends Phaser.Scene {
     music.preload(this);
     sfx.preload(this);
     preloadPaint(this);
+    preloadOpening(this);
   }
 
   create() {
@@ -45,62 +46,58 @@ class MainMenuScene extends Phaser.Scene {
     const W = cam.width, H = cam.height;
     cam.setBackgroundColor(0x0d0818);
     this._W = W; this._H = H;
+    // The same scene object comes back after "Return to menu"
+    this._activating = false; this._settingsOpen = false; this._creditsOpen = false;
 
     // Unlock audio on first input
     this.input.keyboard.on('keydown', () => { music.unlock(); sfx.unlock(); }, { once: false });
     this.input.on('pointerdown',     () => { music.unlock(); sfx.unlock(); }, { once: false });
 
     // ── THE PICTURE ───────────────────────────────────────────────
-    // Painted small in 23-menu-picture.js and enlarged with hard edges.
-    // S is how many screen pixels one painted pixel covers.
-    const S = Math.max(2, Math.round(H / 250));
-    this._S = S;
-    const pw = Math.ceil(W / S), ph = Math.ceil(H / S);
-    if (this.textures.exists('menu_picture')) this.textures.remove('menu_picture');
-    const canvas = this.textures.createCanvas('menu_picture', pw, ph);
-    const spots = paintMenuPicture(canvas.getContext(), pw, ph);
-    canvas.refresh();
-    canvas.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    this.add.image(0, 0, 'menu_picture').setOrigin(0).setScale(S).setDepth(-20);
-    this._spots = spots;
-
-    // ── What lives in it: firelight, flames, eyes, smoke, fireflies ──
-    const glowTexture = (key, inner, outer) => {
-      if (this.textures.exists(key)) return;
-      const c = this.textures.createCanvas(key, 128, 128), x = c.getContext();
-      const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, inner); g.addColorStop(0.45, outer.replace('A', '0.28')); g.addColorStop(1, outer.replace('A', '0'));
-      x.fillStyle = g; x.fillRect(0, 0, 128, 128); c.refresh();
-    };
-    glowTexture('menu_glow_warm', 'rgba(255,214,130,0.75)', 'rgba(255,150,50,A)');
-    glowTexture('menu_shade_tex', 'rgba(6,4,10,0.95)', 'rgba(6,4,10,A)');
-    glowTexture('menu_glow_cold', 'rgba(200,222,255,0.7)', 'rgba(120,150,220,A)');
-    const glow = (x, y, r, key, alpha) => this.add.image(x * S, y * S, key)
-      .setDisplaySize(r * 2 * S, r * 2 * S).setBlendMode(Phaser.BlendModes.ADD)
-      .setAlpha(alpha).setDepth(-12);
-    // each glow breathes at its own pace
+    // The village from the south road, by moonlight. The traveller stands
+    // in the grass with his back to us and has not gone in yet.
+    const st = this._stage = makeStage(this, -20, 0.6);
+    st.picture('title');
+    const art = st.art.title;
+    const near = (d) => 10 / d;                         // size falls with distance
+    this._smoke = art.smoke.map(([x, y, d], i) => ({ x, y, s: near(d) * 1.1, dx: i ? -1 : 1 }));
+    this._smokeGfx = st.brush();
     this._glows = [
-      { img: glow(spots.idol.x, spots.idol.y - 4 * spots.u, 92 * spots.u, 'menu_glow_warm', 0.30), base: 0.30, sp: 0.0021, ph: 0 },
-      ...spots.windows.map((o, i) => ({
-        img: glow(o.x, o.y, o.r, o.cold ? 'menu_glow_cold' : 'menu_glow_warm', 0.5),
-        base: o.cold ? 0.62 : 0.42, sp: o.cold ? 0.0011 : 0.003 + (i % 3) * 0.0011, ph: i * 1.9,
-      })),
-      ...spots.flames.filter(f => f.s > 1).map((f, i) => ({
-        img: glow(f.x, f.y - 5 * spots.u, 30 * spots.u, 'menu_glow_warm', 0.6), base: 0.6, sp: 0.006 + i * 0.0013, ph: i * 2.4,
-      })),
+      st.glow(art.idol[0], art.idol[1] + 10, 120, 0.26),
+      ...art.windows.map(([x, y, d]) => st.glow(x, y, 34 * near(d), 0.42)),
+      ...art.flames.map(([x, y, d]) => st.glow(x, y - 8, 46 * near(d), 0.60)),
     ];
-    this._smokeSources = spots.smoke.map(o => ({ x: o.x * S, y: o.y * S, s: o.s, puffs: [] }));
-    this._smokeGfx = this.add.graphics().setDepth(-11);
-    this._flameGfx = this.add.graphics().setDepth(-10);
+    // Something in the traveller's right hand is not quite dark
+    this._rune = st.glow(272, 352, 15, 0.42);
+    this._flames = art.flames.map(([x, y, d]) => ({ x, y: y + 2, s: 2.5 * near(d) }));
+    this._flameGfx = st.brush();
+    this._eyes = art.eyes;
+    this._flyGfx = st.brush();
     this._flies = [];
-    this._flyGfx = this.add.graphics().setDepth(-9);
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 16; i++) {
       this._flies.push({
-        x: Math.random() * W, y: H * (0.62 + Math.random() * 0.28),
-        vx: (Math.random() - 0.5) * 0.022, vy: (Math.random() - 0.5) * 0.012,
+        x: st.view.x + Math.random() * st.view.w, y: 265 + Math.random() * 130,
+        vx: (Math.random() - 0.5) * 0.012, vy: (Math.random() - 0.5) * 0.007,
         phase: Math.random() * Math.PI * 2,
       });
     }
+    // A soft dark for the words to lie on
+    if (!this.textures.exists('menu_shade_tex')) {
+      const c = this.textures.createCanvas('menu_shade_tex', 128, 128), x = c.getContext();
+      const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(6,4,10,0.95)'); g.addColorStop(0.45, 'rgba(6,4,10,0.28)'); g.addColorStop(1, 'rgba(6,4,10,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 128, 128); c.refresh();
+    }
+    // A new window size: lay the page out again, unless something is open
+    let again = null;
+    const onResize = () => {
+      if (Math.abs(this.cameras.main.width - W) < 2 && Math.abs(this.cameras.main.height - H) < 2) return;
+      st.fit();
+      if (again) again.remove();
+      again = this.time.delayedCall(260, () => { if (!this._activating && !this._settingsOpen && !this._creditsOpen) this.scene.restart(); });
+    };
+    this.scale.on('resize', onResize);
+    this.events.once('shutdown', () => this.scale.off('resize', onResize));
 
     // ── TITLE — WYRDÓW ────────────────────────────────────────────
     // Phaser Text has no letter-spacing API, so we space the glyphs manually.
@@ -630,7 +627,7 @@ class MainMenuScene extends Phaser.Scene {
       { t: 'WYRDÓW', size: 28, color: '#c8922a', gap: 30 },
       { t: '', size: 6 },
       { t: 'Game Design & Story', size: 14, color: '#a89878' },
-      { t: '[Your name here]', size: 16, color: '#e8dfc0', gap: 22 },
+      { t: 'Jan Jakubowski', size: 16, color: '#e8dfc0', gap: 22 },
       { t: '', size: 6 },
       { t: 'Built with Claude Code', size: 14, color: '#a89878' },
       { t: 'Anthropic', size: 16, color: '#e8dfc0', gap: 22 },
@@ -666,71 +663,39 @@ class MainMenuScene extends Phaser.Scene {
   }
 
   update(time, delta) {
+    if (!this._stage) return;
     this._t0 += delta;
-    const t = this._t0, S = this._S, u = this._spots.u * S;
-    // Everything moves in whole painted pixels, like the picture itself
-    const snap = (v) => Math.round(v / S) * S;
+    const t = this._t0, v = this._stage.view;
+    for (const im of this._glows) im.setAlpha(im._base * (0.86 + 0.14 * Math.sin(t * 0.0034 + im._ph)));
+    this._rune.setAlpha(0.20 + 0.26 * Math.max(0, Math.sin(t * 0.0012)));
 
-    for (const g of this._glows) {
-      g.img.setAlpha(g.base * (0.86 + 0.14 * Math.sin(t * g.sp + g.ph)));
-    }
-
-    // Flames and the idol's open eyes
+    // Fire, and the idol's open eyes. Once in a while the idol blinks.
+    // Nobody is ever sure.
     const f = this._flameGfx; f.clear();
-    this._spots.flames.forEach((o, i) => {
-      const k = Math.floor(t / 110) + i * 7;                 // ~9 frames a second
-      const flick = [0, 1, 0, 2, 1, 0, 2, 1][k % 8];
-      const x = o.x * S, y = o.y * S, s = o.s * u;
-      // A teardrop, row by row: wide at the bowl, leaning at the tip
-      const tongue = (half, tall, col) => {
-        f.fillStyle(col, 1);
-        const rows = Math.max(1, Math.round(tall / S));
-        for (let r = 0; r < rows; r++) {
-          const q = r / rows;                                  // 0 = bowl, 1 = tip
-          const wd = half * Math.sin(Math.PI * (0.32 + q * 0.68)) * 1.1;
-          const lean = (flick - 1) * q * q * 2.2 * s + Math.sin(k * 0.9 + q * 5) * q * s * 0.8;
-          f.fillRect(snap(x + lean - wd), snap(y) - (r + 1) * S, Math.max(S, snap(wd * 2)), S);
-        }
-      };
-      tongue(3.6 * s, (9 + flick) * s, 0xd8541e);
-      tongue(2.5 * s, (7 + flick) * s, 0xf08a2c);
-      tongue(1.3 * s, (4 + flick * 0.6) * s, 0xffdc78);
-    });
-    const lit = 0.8 + 0.2 * Math.sin(t * 0.002);
-    // Once in a while the idol blinks. Nobody is ever sure.
-    const blink = (t % 11000) > 10820;
-    if (!blink) this._spots.eyes.forEach(e => {
-      f.fillStyle(0xff9a2c, 0.28 * lit); f.fillCircle(e.x * S, e.y * S, 4.6 * u);
-      f.fillStyle(0xffb347, lit); f.fillRect(snap(e.x * S - 1.4 * u), snap(e.y * S - 1.4 * u), snap(3 * u), snap(3 * u));
-      f.fillStyle(0xfff2c0, lit); f.fillRect(snap(e.x * S - 0.5 * u), snap(e.y * S - 0.5 * u), snap(1.4 * u) || S, snap(1.4 * u) || S);
-    });
+    drawFlames(f, this._flames, t);
+    if ((t % 11000) < 10820) {
+      const lit = 0.8 + 0.2 * Math.sin(t * 0.002);
+      this._eyes.forEach(([x, y]) => {
+        f.fillStyle(0xff9a2c, 0.30 * lit); f.fillRect(Math.round(x) - 3, Math.round(y) - 2, 6, 4);
+        f.fillStyle(0xffb347, lit); f.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 2);
+        f.fillStyle(0xfff2c0, lit); f.fillRect(Math.round(x), Math.round(y) - 1, 1, 1);
+      });
+    }
 
     // Fireflies over the grass
-    const g2 = this._flyGfx; g2.clear();
+    const g = this._flyGfx; g.clear();
     for (const o of this._flies) {
-      o.x += (o.vx + Math.sin(t * 0.0006 + o.phase) * 0.012) * delta;
-      o.y += (o.vy + Math.cos(t * 0.0008 + o.phase) * 0.008) * delta;
-      if (o.x < 0) o.x = this._W; if (o.x > this._W) o.x = 0;
-      if (o.y < this._H * 0.6 || o.y > this._H * 0.93) o.vy = (o.y < this._H * 0.6 ? 1 : -1) * Math.abs(o.vy || 0.01);
-      const a = Math.max(0, Math.sin(t * 0.0014 + o.phase * 3));
-      g2.fillStyle(0xffb347, a * 0.22); g2.fillRect(snap(o.x) - S, snap(o.y) - S, S * 3, S * 3);
-      g2.fillStyle(0xffe0a0, a * 0.95); g2.fillRect(snap(o.x), snap(o.y), S, S);
+      o.x += (o.vx + Math.sin(t * 0.0006 + o.phase) * 0.007) * delta;
+      o.y += (o.vy + Math.cos(t * 0.0008 + o.phase) * 0.005) * delta;
+      if (o.x < v.x) o.x = v.x + v.w; if (o.x > v.x + v.w) o.x = v.x;
+      if (o.y < 255 || o.y > 400) o.vy = (o.y < 255 ? 1 : -1) * Math.abs(o.vy || 0.006);
+      const a = Math.max(0, Math.sin(t * 0.0014 + o.phase * 3)), x = Math.round(o.x), y = Math.round(o.y);
+      g.fillStyle(0xffb347, a * 0.22); g.fillRect(x - 1, y - 1, 3, 3);
+      g.fillStyle(0xffe0a0, a * 0.95); g.fillRect(x, y, 1, 1);
     }
 
-    // Chimney smoke, drifting toward the moon
-    const g3 = this._smokeGfx; g3.clear();
-    for (const src of this._smokeSources) {
-      src.wait = (src.wait || 0) - delta;
-      if (src.wait <= 0) { src.puffs.push({ life: 0, w: Math.random() * 6 }); src.wait = 420 + Math.random() * 260; }
-      for (let i = src.puffs.length - 1; i >= 0; i--) {
-        const p = src.puffs[i]; p.life += delta / 6500;
-        if (p.life >= 1) { src.puffs.splice(i, 1); continue; }
-        const size = (2.5 + p.life * 8) * src.s * u;
-        const x = src.x + (Math.sin(p.life * 5 + p.w) * 4 + p.life * 16 * (src.x < this._W / 2 ? 1 : -1)) * u;
-        g3.fillStyle(0x8f7f9c, 0.30 * (1 - p.life) * Math.min(1, p.life * 8));
-        g3.fillRect(snap(x - size / 2), snap(src.y - p.life * 46 * u), snap(size) || S, snap(size * 0.8) || S);
-      }
-    }
+    this._smokeGfx.clear();
+    drawSmoke(this._smokeGfx, this._smoke, Math.min(delta, 100), 0x8f7f9c);
   }
 }
 

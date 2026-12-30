@@ -425,6 +425,7 @@ Mat material(int m,V p,V n){Mat M;F n1=fbm(p*2.3f,4),n2=vnoise(p*11.f),n3=vnoise
 static void lamp(F x,F y,F z,F r,V c){LIGHTS.push_back({V(x,y,z),c,r});}
 #include "wyrdow.inc"
 static void dummy(){}
+int tagOf(int m,V p){if(EYE&&m==M_GROUND){F r=fminf(wroad(p.x,p.y),wpath(p.x,p.y));if(p.y>18&&wmarsh(p.x,p.y)<0)return 302;return r<.02f||hypotf(p.x-11.5f,p.y-11.5f)<2.35f?301:300;}return m;}
 int main(int c,char**v){ // out x0 y0 w h ss zmax vis occ [open] [aleph]
  U all=0;for(int i=0;i<G_N;i++)all|=B(i);all&=~(B(G_HEROREF)|B(G_TREE1)|B(G_TREE2)|B(G_TREE3));
  auto grp=[&](const char*s)->U{if(!strcmp(s,"all"))return all;if(!strncmp(s,"all-",4)){U r=all;char b[400];strcpy(b,s+4);for(char*t=strtok(b,",");t;t=strtok(0,","))r&=~B(atoi(t));return r;}U r=0;char b[400];strcpy(b,s);for(char*t=strtok(b,",");t;t=strtok(0,","))r|=B(atoi(t));return r;};
@@ -433,6 +434,9 @@ TEAR=c>12?atof(v[12]):1;
  if(!strcmp(v[1],"mask")){U sol=all&~(B(G_GROUND)|B(G_RAIL)|B(G_SLEEP)|B(G_GALLERY)|B(G_HEADF)|B(G_GATE)|B(G_TREES)|B(G_POSTS)|B(G_BAR)|B(G_SIGN));for(int y=0;y<24;y++){for(int x=0;x<24;x++){int n=0,k;for(int j=0;j<5;j++)for(int i=0;i<5;i++)if(map(V(x+.1f+.2f*i,y+.1f+.2f*j,.30f),sol,k)<0||map(V(x+.1f+.2f*i,y+.1f+.2f*j,.75f),sol,k)<0)n++;printf("%c",n>8?'#':n>3?'+':'.');}printf("\n");}return 0;}
  if(getenv("ROOM")){ROOM=atoi(getenv("ROOM"));V W(1.5f,.78f,.27f),Fi(2.4f,.95f,.27f),K(.60f,.80f,.92f);
   if(ROOM==20){all=0;for(int i=0;i<W_N;i++)all|=B(i);U spr=B(W_DEAD1)|B(W_DEAD2)|B(W_BIRCH1)|B(W_BIRCH2)|B(W_BIRCH3)|B(W_PINE1)|B(W_PINE2)|B(W_KNOT0)|B(W_KNOT1);all&=~spr;VIS=grp(v[8]);OCC=grp(v[9]);wyrSetup(all);}
+  if(ROOM==21||ROOM==22){int R=ROOM;ROOM=20;all=0;for(int i=0;i<W_N;i++)all|=B(i);U spr=B(W_DEAD1)|B(W_DEAD2)|B(W_BIRCH1)|B(W_BIRCH2)|B(W_BIRCH3)|B(W_PINE1)|B(W_PINE2)|B(W_KNOT0)|B(W_KNOT1)|B(W_STAR)|B(W_SEAT)|B(W_LINE);all&=~spr;VIS=OCC=all;EYE=R;VIS=grp(v[8]);OCC=grp(v[9]);wyrSetup(all);
+   F E[9]={0};{char b[200];strcpy(b,getenv("CAM"));int i=0;for(char*t=strtok(b,",");t&&i<9;t=strtok(0,","))E[i++]=atof(t);}lookAt(V(E[0],E[1],E[2]),V(E[3],E[4],E[5]),E[6]);if(getenv("SUN")){F a,b,c;sscanf(getenv("SUN"),"%f,%f,%f",&a,&b,&c);MOON=norm(V(a,b,c));}
+   if(getenv("PROJ")){F x,y,z;while(scanf("%f %f %f",&x,&y,&z)==3){V v=V(x,y,z)-CO;F k=dot(v,CF);printf("%.1f %.1f %.2f\n",dot(v,CR)*CFL/k,-dot(v,CU)*CFL/k,k);}return 0;}}
   if(ROOM==9){auto W2=[&](F u,F s){return V(12+(s+u)*.70711f,12+(s-u)*.70711f,0);};for(int i=0;i<430;i++){F u=-16.5f+33*hash1(i,1,5),s=-13+10.9f*hash1(i,2,5);if(s>-2.0f)continue;if(hypotf(u-7.0f,s+4.0f)<1.7f)continue;if(fabsf(u-6.6f)<.9f&&s>-4&&s<-1)continue;V w=W2(u,s);bool ok=true;for(auto&t:TR)if(hypotf(t.x-w.x,t.y-w.y)<.80f)ok=false;if(ok)addTree(w.x,w.y,2.5f+1.7f*hash1(i,3,5),.62f+.26f*hash1(i,4,5),i);}
    for(int i=0;i<150;i++){F u=-16+32*hash1(i,1,6),s=-2.6f+6.0f*hash1(i,2,6);if(fabsf(s)<1.25f)continue;V w=W2(u,s);F h=hash1(i,3,6);addS(w.x,w.y,h<.35f?.07f+.12f*hash1(i,4,6):.12f+.08f*hash1(i,4,6),h<.35f?0:h<.45f?1:3);}
    V f=W2(7.0f,-4.1f);lamp(f.x,f.y,.45f,4.2f,Fi*1.5f);f=W2(7.0f,-3.6f);lamp(f.x,f.y,.9f,3.0f,Fi*.8f);}

@@ -1,5 +1,6 @@
 // The animals of Wyrdów: a hen in three coats, the black cat, the crow.
 #include "engine.h"
+int tagOf(int m,V){return m;}
 typedef unsigned long long U; U VIS=1,OCC=1; std::vector<Light> LIGHTS; bool SPR=false; V MOON=norm(V(-.42f,.62f,.78f));
 enum{A_BODY,A_WING,A_HEAD,A_COMB,A_BEAK,A_LEG,A_EYE,A_SHEEN};int AN=0,FR=0;F CA=1,SA=0;
 static inline void U1(F d,int id,F&D,int&m){if(d<D){D=d;m=id;}}
