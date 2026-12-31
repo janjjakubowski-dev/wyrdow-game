@@ -304,15 +304,19 @@ Object.assign(GameScene.prototype, {
     const cam = this.cameras.main;
     const w = cam.width, h = cam.height;
 
+    // What is seen (17-visions.js); without it the words stand alone
+    const picture = this.openVisionPicture(index, v.duration);
+    const big = Phaser.Math.Clamp(h / 720, 0.85, 1.7);
+
     // Create overlay graphics
     const overlay = this.add.graphics();
-    overlay.setDepth(1100); overlay.setScrollFactor(0);
+    overlay.setDepth(picture ? 1101 : 1100); overlay.setScrollFactor(0);
 
     // Create text container
     const textBox = this.add.graphics();
     textBox.setDepth(1101); textBox.setScrollFactor(0);
 
-    const visionText = this.add.text(w / 2, h / 2, '', {
+    const visionText = this.add.text(w / 2, picture ? h * (w < 640 ? 0.74 : 0.80) : h / 2, '', {
       fontFamily: 'Georgia, serif',
       fontSize: '15px',
       color: '#e8dcc8',
@@ -323,11 +327,11 @@ Object.assign(GameScene.prototype, {
       lineSpacing: 6,
     }).setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(1102).setAlpha(0);
 
-    const closingText = this.add.text(w / 2, h - 60, '', {
+    const closingText = this.add.text(w / 2, picture ? h * (w < 640 ? 0.89 : 0.925) : h - 60, '', {
       fontFamily: 'Georgia, serif',
-      fontSize: '13px',
+      fontSize: Math.round(16 * big) + 'px',
       fontStyle: 'italic',
-      color: '#aa9977',
+      color: picture ? '#cdbb96' : '#aa9977',
       stroke: '#0e0e14',
       strokeThickness: 2,
       wordWrap: { width: w * 0.6 },
@@ -336,7 +340,23 @@ Object.assign(GameScene.prototype, {
     }).setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(1102).setAlpha(0);
 
     // ── TRANSITION IN ─────────────────────────────────────────────
-    if (v.transition === 'white') {
+    if (picture) {
+      // The picture brings its own light. White: it arrives out of the glare.
+      // Lab: it is lost in it, just before a face could be seen.
+      const flash = (alpha, ms, wait) => setTimeout(() => { if (scene0.visionActive) scene0.tweens.add({ targets: overlay, alpha, duration: ms }); }, wait);
+      const scene0 = this;
+      overlay.fillStyle(0xfdfaf0, 1).fillRect(0, 0, w, h).setAlpha(0);
+      if (v.transition === 'white') { flash(1, 700, 0); flash(0, 1500, 900); }
+      if (v.transition === 'lab') {
+        flash(1, 260, 15300);                       // and it stays white: the vision cuts
+        setTimeout(() => {
+          if (!scene0.visionActive) return;
+          visionText.setVisible(false);
+          closingText.setColor('#4a3826').setStroke('#fdfaf0', 0);
+        }, 15480);
+      }
+      if (v.transition === 'shake') this.cameras.main.shake(3000, 0.008, false);
+    } else if (v.transition === 'white') {
       overlay.fillStyle(0xffffff, 0.65);
       overlay.fillRect(0, 0, w, h);
       overlay.setAlpha(0);
@@ -372,8 +392,8 @@ Object.assign(GameScene.prototype, {
         const isStage = line.text.startsWith('[');
         const isVoice = line.voice;
         visionText.setFontStyle('italic');
-        visionText.setColor(isStage ? '#9a8a72' : (isVoice ? '#f0e0b8' : '#e8dcc8'));
-        visionText.setFontSize(isStage ? '17px' : (isVoice ? '22px' : '20px'));
+        visionText.setColor(isStage ? (picture ? '#c8b48e' : '#9a8a72') : (isVoice ? '#ffe9b8' : '#f2e8d4'));
+        visionText.setFontSize(Math.round((isStage ? 17 : (isVoice ? 23 : 21)) * big) + 'px');
         visionText.setText(line.text);
         visionText.setAlpha(0);
         scene.tweens.add({ targets: visionText, alpha: 1, duration: 800 });
@@ -414,9 +434,11 @@ Object.assign(GameScene.prototype, {
     // Note: Phaser tween onComplete is unreliable, so we use setTimeout for cleanup
     setTimeout(() => {
       // Fade everything out
+      if (picture) picture.fade(1500);
       scene.tweens.add({ targets: [overlay, textBox, visionText, closingText], alpha: 0, duration: 1500, ease: 'Sine.easeOut' });
       // Clean up after fade completes (setTimeout instead of onComplete)
       setTimeout(() => {
+        if (picture) picture.free();
         overlay.destroy();
         textBox.destroy();
         visionText.destroy();
@@ -631,7 +653,7 @@ Object.assign(GameScene.prototype, {
     this.time.delayedCall(13500, () => { this._cutsceneActive = false; this._poludnicaHush = false; });
     // She appears at the idol, wherever the last knot was tied — so the
     // camera goes to her, and comes home once she has dissolved
-    this.focusCamera({ x: this.idolScreenX, y: this.idolScreenY, dy: -18, zoom: 1.4 });
+    this.focusCamera({ x: this.idolScreenX, y: this.idolScreenY, dy: -30, zoom: 1.7 });
     this.time.delayedCall(12000, () => this.releaseCamera());
     const cam = this.cameras.main;
     const w = cam.width, h = cam.height;
@@ -671,8 +693,8 @@ Object.assign(GameScene.prototype, {
       // ── Phase 4: She nods once (at 6s) — only her head moves ─────
       setTimeout(() => {
         scene.tweens.add({
-          targets: her.head, y: her.head.y + 3, duration: 700,
-          ease: 'Sine.easeInOut', yoyo: true, hold: 350,
+          targets: her.nod, v: 4, duration: 900,
+          ease: 'Sine.easeInOut', yoyo: true, hold: 450,
         });
       }, 3000);
 
@@ -726,88 +748,46 @@ Object.assign(GameScene.prototype, {
     // player picks up the Codex AND moves within 3 tiles of the southern
     // exit road. See triggerWellnessOfficer() for the orchestrated scene.
   },
-  // Her figure: white linen, wheat hair, a wreath of ears and poppies, and
-  // a sickle held low. Half again as tall as anyone in the village, no
-  // shadow, and a face with nothing written on it. Head and body are
-  // separate pictures so that she can nod.
+  // Her figure: white linen, wheat hair that ends in ears of wheat, a crown
+  // of the same with poppies in it, and a sickle held low. Twice as tall as
+  // anyone in the village, no shadow, and a face with nothing written on it.
+  // The sheet holds 5 steps of the nod (down) by 8 moments of the heat (across).
   _makePoludnica(x, y) {
-    const make = (key, w, h, draw) => {
-      if (this.textures.exists(key)) return key;
-      const t = this.textures.createCanvas(key, w, h), c = t.getContext();
-      draw((col, px, py, pw = 1, ph = 1) => { c.fillStyle = col; c.fillRect(px, py, pw, ph); });
-      t.refresh(); t.setFilter(Phaser.Textures.FilterMode.NEAREST);
-      return key;
-    };
-    make('poludnica_body', 48, 66, (p) => {
-      const L = '#fbf6e6', M = '#e9dfc4', D = '#c9b88e', R = '#b0342a', K = '#8a2620';
-      // long skirt, widening to a hem that never quite meets the ground
-      for (let j = 0; j < 42; j++) {
-        const half = Math.round(5 + j * 0.22 + (j > 34 ? (j - 34) * 0.35 : 0));
-        p(M, 24 - half, 22 + j, half * 2, 1);
-        p(L, 24 - half + 2, 22 + j, Math.max(2, Math.round(half * 0.9)), 1);
-        p(D, 24 + half - 2, 22 + j, 2, 1);
-        if (j > 5) { p(D, 24 - Math.round(half * 0.35), 22 + j); p(D, 24 + Math.round(half * 0.45), 22 + j); }
-      }
-      for (let i = -14; i <= 14; i++) if (((i % 4) + 4) % 4 < 2) p(R, 24 + i, 57);   // embroidered hem
-      p(K, 11, 59, 27, 1);
-      for (let i = -16; i <= 16; i += 3) p(L, 24 + i, 64, 2, 1 + (i & 1));           // the hem frays into light
-      // bodice, sash
-      p(M, 18, 4, 12, 18); p(L, 19, 4, 7, 18); p(D, 28, 6, 2, 16);
-      p(R, 23, 6, 2, 9); p(K, 22, 8); p(K, 25, 10); p(K, 22, 12);
-      p(R, 18, 20, 12, 2); p(R, 20, 22, 2, 12); p(K, 20, 33, 2, 2); p(R, 17, 22, 1, 7);
-      // sleeves: her right arm hangs, the left holds the sickle
-      for (let j = 0; j < 20; j++) {
-        p(M, 14 - Math.round(j * 0.12), 5 + j, 5, 1); p(L, 14 - Math.round(j * 0.12), 5 + j, 2, 1);
-        p(M, 29 + Math.round(j * 0.12), 5 + j, 5, 1); p(D, 33 + Math.round(j * 0.12), 5 + j, 1, 1);
-      }
-      p(R, 11, 24, 6, 1); p(R, 31, 24, 6, 1);
-      p('#efe0c6', 12, 25, 3, 4); p('#efe0c6', 33, 25, 3, 4);
-      // sickle: dark handle, bright crescent curling down
-      p('#4a3020', 34, 27, 2, 6);
-      [[36, 33], [38, 34], [40, 36], [41, 38], [42, 41], [41, 44], [40, 46], [38, 48]].forEach(([a, b]) => p('#8f8a80', a, b, 2, 3));
-      [[36, 33], [38, 34], [40, 36], [41, 38], [42, 41]].forEach(([a, b]) => p('#fffbe8', a, b, 1, 2));
-      // hair falling over the shoulders, down to the waist
-      for (let j = 0; j < 25; j++) {
-        p('#d9b866', 17 - (j > 14 ? 1 : 0), 1 + j, 3, 1); p('#b8923f', 19, 1 + j);
-        p('#d9b866', 28 + (j > 14 ? 1 : 0), 1 + j, 3, 1); p('#b8923f', 28, 1 + j);
-      }
-    });
-    make('poludnica_head', 28, 28, (p) => {
-      p('#b8923f', 7, 8, 14, 16); p('#d9b866', 7, 8, 3, 16); p('#d9b866', 18, 8, 3, 16);  // hair
-      p('#f6ead2', 9, 9, 10, 12); p('#f6ead2', 10, 21, 8, 1); p('#fffaf0', 10, 10, 5, 9); // face
-      p('#dcc9a4', 17, 11, 2, 9); p('#e4d2ae', 12, 23, 4, 3);
-      p('#a89468', 10, 14, 3, 1); p('#a89468', 15, 14, 3, 1);                             // closed eyes
-      p('#8a7448', 11, 15, 1, 1); p('#8a7448', 16, 15, 1, 1);
-      p('#c08a72', 13, 19, 2, 1);
-      for (let i = 0; i < 16; i++) p(i % 3 ? '#c79a3e' : '#ecc865', 6 + i, 7 - (i % 2), 1, 3); // wheat wreath
-      [[4, 5], [6, 3], [9, 1], [18, 1], [21, 3], [23, 5]].forEach(([a, b]) => { p('#ecc865', a, b, 1, 4); p('#b8842c', a + 1, b + 1, 1, 3); });
-      [[7, 6], [13, 4], [19, 6]].forEach(([a, b]) => {                                     // three poppies
-        p('#c8342a', a - 1, b, 4, 3); p('#e2503c', a, b - 1, 2, 2); p('#1a1010', a, b + 1, 2, 1);
-      });
-    });
-    const S = 1.18;
+    if (!this.textures.exists('poludnica')) {        // the picture did not arrive: light alone
+      const root = this.add.container(x, y).setDepth(1050), glow = this.add.container(x, y).setDepth(1049);
+      return { root, glow, nod: { v: 0 }, stop: () => {} };
+    }
+    const nod = { v: 0 };
     const figure = (alpha, tint) => {
-      const body = this.add.image(0, 0, 'poludnica_body').setOrigin(0.5, 1).setScale(S);
-      const head = this.add.image(0, -61 * S, 'poludnica_head').setOrigin(0.5, 25 / 28).setScale(S);
-      const c = this.add.container(0, 0, [body, head]).setAlpha(alpha);
-      if (tint) { body.setTintFill(tint); head.setTintFill(tint); }
-      c.head = head;
-      return c;
+      const im = this.add.image(0, 0, 'poludnica', 0).setOrigin(0.5, 106 / 120).setAlpha(alpha);
+      if (tint) im.setTintFill(tint);
+      return im;
     };
     // Two pale echoes sway behind her: air shaking over hot ground
-    const echoA = figure(0.16, 0xfff2c4), echoB = figure(0.16, 0xfff2c4), main = figure(0.96);
-    const root = this.add.container(x, y, [echoA, echoB, main]).setDepth(1050);
+    const echoA = figure(0.15, 0xfff2c4), echoB = figure(0.15, 0xfff2c4), main = figure(1);
+    const dust = this.add.graphics();
+    const root = this.add.container(x, y, [echoA, echoB, main, dust]).setDepth(1050);
     this._makeRadialTexture('noon_grad', [
-      [0, 'rgba(255,246,206,0.7)'], [0.4, 'rgba(255,226,150,0.26)'], [1, 'rgba(255,214,130,0)'],
+      [0, 'rgba(255,214,112,0.42)'], [0.35, 'rgba(255,196,84,0.26)'], [0.7, 'rgba(255,190,80,0.08)'], [1, 'rgba(255,190,80,0)'],
     ]);
-    const glow = this.add.image(x, y - 44, 'noon_grad').setDisplaySize(210, 230).setDepth(1049).setBlendMode(Phaser.BlendModes.ADD);
+    const glow = this.add.image(x, y - 58, 'noon_grad').setDisplaySize(230, 260).setDepth(1049).setBlendMode(Phaser.BlendModes.ADD);
+    // Chaff from a field nobody has cut, rising where there is no wind
+    const chaff = Array.from({ length: 26 }, () => ({ x: (Math.random() - 0.5) * 120, y: -Math.random() * 130, v: 5 + Math.random() * 9, p: Math.random() * 6.3 }));
+    const COL = [0xfff3c0, 0xf6d070, 0xe0a840];
     const sway = this.time.addEvent({ delay: 33, loop: true, callback: () => {
-      const t = this.time.now;
-      echoA.setPosition(Math.sin(t * 0.0031) * 4, Math.sin(t * 0.0017) * 1.5);
-      echoB.setPosition(-Math.sin(t * 0.0027 + 1) * 4, Math.cos(t * 0.0021) * 1.5);
-      main.y = Math.sin(t * 0.0012) * 1.2 - 2;       // she does not quite stand
+      const t = this.time.now, col = Math.floor(t / 170) % 8, f = Phaser.Math.Clamp(Math.round(nod.v), 0, 4) * 8;
+      main.setFrame(f + col); echoA.setFrame(f + (col + 3) % 8); echoB.setFrame(f + (col + 6) % 8);
+      echoA.setPosition(Math.round(Math.sin(t * 0.0031) * 4), Math.round(Math.sin(t * 0.0017) * 1.5));
+      echoB.setPosition(-Math.round(Math.sin(t * 0.0027 + 1) * 4), Math.round(Math.cos(t * 0.0021) * 1.5));
+      main.y = Math.round(Math.sin(t * 0.0012) * 1.2 - 2);       // she does not quite stand
+      dust.clear();
+      chaff.forEach((c, i) => {
+        c.y -= c.v * 0.033; if (c.y < -138) { c.y = 6; c.x = (Math.random() - 0.5) * 120; }
+        dust.fillStyle(COL[i % 3], 0.9 * Math.min(1, (138 + c.y) / 40));
+        dust.fillRect(Math.round(c.x + Math.sin(t * 0.0011 + c.p) * 5), Math.round(c.y), i % 4 ? 1 : 2, 1);
+      });
     } });
-    return { root, glow, head: main.head, stop: () => sway.remove() };
+    return { root, glow, nod, stop: () => sway.remove() };
   },
   // ══════════════════════════════════════════════════════════════════
   //  PROXIMITY TRIGGER — fires the closing scene once the player picks

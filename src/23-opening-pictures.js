@@ -14,8 +14,8 @@ function preloadOpening(scene) {
 // A stage is a container that covers the window whatever its shape. The
 // picture is enlarged twice with hard edges first, so its pixels stay crisp
 // at every size.
-function makeStage(scene, depth, cut = 0.5) {            // cut: how much of what does not fit is lost at the top
-  const art = scene.cache.json.get('opening');
+// cut: how much of what does not fit is lost at the top
+function makeStage(scene, depth, cut = 0.5, { prefix = 'op_', art = scene.cache.json.get('opening') } = {}) {
   const st = scene.add.container(0, 0).setDepth(depth);
   st.art = art;
   st.fit = () => {
@@ -26,8 +26,8 @@ function makeStage(scene, depth, cut = 0.5) {            // cut: how much of wha
   };
   st.fit();
   const made = [];
-  st.picture = (name, x = 0, y = 0) => {
-    const key = 'op_' + name, big = key + '_x2';
+  st.picture = (name, x = 0, y = 0, from = prefix) => {
+    const key = from + name, big = key + '_x2';
     if (!scene.textures.exists(big)) {
       const src = scene.textures.get(key).getSourceImage();
       const c = scene.textures.createCanvas(big, src.width * 2, src.height * 2), g = c.getContext();
@@ -56,7 +56,9 @@ function makeStage(scene, depth, cut = 0.5) {            // cut: how much of wha
   };
   st.brush = () => { const g = scene.add.graphics(); st.add(g); return g; };
   // The enlarged copies are only needed here; the towns want the memory
-  scene.events.once('shutdown', () => made.forEach((k) => { if (scene.textures.exists(k)) scene.textures.remove(k); }));
+  const drop = () => made.forEach((k) => { if (scene.textures.exists(k)) scene.textures.remove(k); });
+  scene.events.once('shutdown', drop);
+  st.free = () => { scene.events.off('shutdown', drop); st.destroy(); drop(); };
   return st;
 }
 

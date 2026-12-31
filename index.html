@@ -4513,7 +4513,8 @@ Object.assign(GameScene.prototype, {
         return gameState.journal.entries.indexOf(a) - gameState.journal.entries.indexOf(b);
       });
     const listTop = lpy + 42;
-    const listH = PAGE_H - 190; // bottom of page reserved for the Carried section
+    const towns = new Set(entries.map((id) => JOURNAL_ENTRIES[id].town || 'wyrdow')).size;
+    const listH = PAGE_H - 190 - towns * 26; // room for the Carried section and the town headings
     const ROW_H = 28;
     const MAX_VISIBLE = Math.min(Math.floor(listH / ROW_H), 14);
     this._journalEntries = entries;
@@ -4721,7 +4722,7 @@ Object.assign(GameScene.prototype, {
     }
     if (offset + max < entries.length) {
       const dn = this.add.text(this._journalLeftPageCX,
-        this._journalListTop + max * this._journalRowH + 4, '\u25BC', {
+        flowY + 6, '\u25BC', {
           fontFamily: 'Georgia, serif', fontSize: '10px', color: '#a09070',
       }).setOrigin(0.5, 0.5).setResolution(this._journalDpr);
       container.add(dn);
@@ -4743,9 +4744,9 @@ Object.assign(GameScene.prototype, {
 
     if (!def) {
       // Empty state — idol illustration + prompt
-      const idleIllust = this._drawJournalIllustration(container, cx, ry + 60, 'idle');
+      const used = this._drawJournalIllustration(container, cx, ry + 20, 'idle', this._journalPageH - 120);
       // Prompt
-      const prompt = this.add.text(cx, ry + 140, 'Select an entry to read.', {
+      const prompt = this.add.text(cx, ry + 20 + used + 24, 'Select an entry to read.', {
         fontFamily: 'Georgia, serif', fontSize: '13px', fontStyle: 'italic', color: '#a09070',
       }).setOrigin(0.5, 0).setResolution(dpr);
       container.add(prompt);
@@ -4771,281 +4772,39 @@ Object.assign(GameScene.prototype, {
     container.add(catText);
     this._journalRightItems.push(catText);
     curY += 22;
-    // Illustration
-    this._drawJournalIllustration(container, cx, curY + 30, sel);
-    curY += 80;
-    // Entry text — handwritten style
+    // Entry text first: the drawing takes the room the words leave. On a
+    // small screen long entries are set smaller, so that they stay on the page
+    const bottom = this._journalPageY + this._journalPageH - 30;
     const bodyText = this.add.text(cx, curY, def.text, {
       fontFamily: 'Georgia, serif', fontSize: '13px', fontStyle: 'italic',
       color: '#4a3a20', wordWrap: { width: rw, useAdvancedWrap: true },
       lineSpacing: 10,
     }).setOrigin(0.5, 0).setResolution(dpr);
+    for (const [size, gap] of [[13, 7], [12, 6], [12, 4], [11, 3], [10, 2]]) {
+      if (bottom - curY - bodyText.height >= 96) break;
+      bodyText.setFontSize(size).setLineSpacing(gap);
+    }
+    const used = this._drawJournalIllustration(container, cx, curY, sel, bottom - curY - bodyText.height - 16);
+    bodyText.setY(curY + (used ? used + 16 : 8));
     container.add(bodyText);
     this._journalRightItems.push(bodyText);
   },
-  _drawJournalIllustration(container, cx, cy, entryId) {
-    const g = this.add.graphics();
-    const px = (x, y, w, h, color, a) => { g.fillStyle(color, a || 1); g.fillRect(cx - 40 + x, cy - 30 + y, w || 2, h || 2); };
-
-    if (entryId === 'idle') {
-      // Wyrdów idol with 5 roads
-      g.lineStyle(1, 0x5a4a30, 0.7);
-      // Five roads radiating
-      const angles = [-90, -36, 36, 108, 180];
-      for (const a of angles) {
-        const rad = a * Math.PI / 180;
-        g.beginPath();
-        g.moveTo(cx, cy);
-        g.lineTo(cx + Math.cos(rad) * 28, cy + Math.sin(rad) * 28);
-        g.strokePath();
-      }
-      // Idol body
-      g.fillStyle(0x5a4a30, 0.8);
-      g.fillRect(cx - 3, cy - 18, 6, 20);
-      g.fillRect(cx - 8, cy - 12, 16, 3);
-      // Head
-      g.fillCircle(cx, cy - 22, 5);
-      // Eyes
-      g.fillStyle(0xc8922a, 0.9);
-      g.fillRect(cx - 3, cy - 23, 2, 1);
-      g.fillRect(cx + 1, cy - 23, 2, 1);
-    } else if (entryId === 'vision_1') {
-      // Two hands, one glowing
-      g.lineStyle(1, 0x5a4a30, 0.6);
-      // Left hand
-      g.beginPath(); g.moveTo(cx - 18, cy); g.lineTo(cx - 18, cy - 14); g.strokePath();
-      g.beginPath(); g.moveTo(cx - 22, cy - 8); g.lineTo(cx - 22, cy - 18); g.strokePath();
-      g.beginPath(); g.moveTo(cx - 14, cy - 8); g.lineTo(cx - 14, cy - 18); g.strokePath();
-      g.fillStyle(0x5a4a30, 0.4);
-      g.fillRect(cx - 24, cy - 2, 14, 8);
-      // Right hand (glowing)
-      g.fillStyle(0xc8922a, 0.2);
-      g.fillCircle(cx + 18, cy - 4, 16);
-      g.lineStyle(1, 0xc8922a, 0.8);
-      g.beginPath(); g.moveTo(cx + 18, cy); g.lineTo(cx + 18, cy - 14); g.strokePath();
-      g.beginPath(); g.moveTo(cx + 14, cy - 8); g.lineTo(cx + 14, cy - 18); g.strokePath();
-      g.beginPath(); g.moveTo(cx + 22, cy - 8); g.lineTo(cx + 22, cy - 18); g.strokePath();
-      g.fillStyle(0xc8922a, 0.4);
-      g.fillRect(cx + 12, cy - 2, 14, 8);
-      // Glow mark
-      g.fillStyle(0xffb347, 0.5);
-      g.fillCircle(cx + 18, cy - 4, 4);
-    } else if (entryId === 'vision_2') {
-      // Door with light underneath, child silhouette
-      g.fillStyle(0x5a4a30, 0.6);
-      g.fillRect(cx - 12, cy - 24, 24, 40);
-      g.fillStyle(0xf0e8d0, 0.7);
-      g.fillRect(cx - 10, cy + 12, 20, 4); // light under door
-      g.lineStyle(1, 0x3a2a1a, 0.5);
-      g.strokeRect(cx - 12, cy - 24, 24, 40);
-      // Door handle
-      g.fillStyle(0x8a6a40, 0.8);
-      g.fillCircle(cx + 8, cy - 2, 2);
-      // Child silhouette to the left
-      g.fillStyle(0x3a2a1a, 0.5);
-      g.fillCircle(cx - 24, cy - 12, 4); // head
-      g.fillRect(cx - 26, cy - 8, 4, 14); // body
-    } else if (entryId === 'vision_3') {
-      // Figure at window, back turned
-      g.lineStyle(1, 0x5a4a30, 0.5);
-      g.strokeRect(cx - 16, cy - 20, 32, 32); // window frame
-      g.fillStyle(0xd8d0b8, 0.3);
-      g.fillRect(cx - 14, cy - 18, 28, 28); // window pane
-      // Figure silhouette (back turned)
-      g.fillStyle(0x3a2a1a, 0.6);
-      g.fillCircle(cx, cy - 8, 5); // head
-      g.fillRect(cx - 5, cy - 3, 10, 16); // body
-    } else if (entryId === 'vision_4') {
-      // Three cold lights on dark road
-      g.lineStyle(1, 0x5a4a30, 0.4);
-      g.beginPath(); g.moveTo(cx - 36, cy + 8); g.lineTo(cx + 36, cy + 8); g.strokePath(); // road
-      // Three lights
-      g.fillStyle(0x88aacc, 0.6);
-      g.fillCircle(cx - 14, cy - 4, 4);
-      g.fillCircle(cx, cy - 8, 4);
-      g.fillCircle(cx + 14, cy - 4, 4);
-      // Glow halos
-      g.fillStyle(0x88aacc, 0.15);
-      g.fillCircle(cx - 14, cy - 4, 10);
-      g.fillCircle(cx, cy - 8, 10);
-      g.fillCircle(cx + 14, cy - 4, 10);
-    } else if (entryId === 'vision_5') {
-      // Musical notation fading to one line
-      g.lineStyle(1, 0x5a4a30, 0.5);
-      for (let i = 0; i < 5; i++) {
-        const a = 0.6 - i * 0.1;
-        g.lineStyle(1, 0x5a4a30, a);
-        g.beginPath(); g.moveTo(cx - 30, cy - 16 + i * 6); g.lineTo(cx + 30, cy - 16 + i * 6); g.strokePath();
-      }
-      // Notes fading
-      g.fillStyle(0x5a4a30, 0.5);
-      g.fillCircle(cx - 18, cy - 13, 2); g.fillCircle(cx - 6, cy - 7, 2);
-      g.fillCircle(cx + 8, cy - 1, 2);
-      // One strong line at bottom
-      g.lineStyle(2, 0x5a4a30, 0.9);
-      g.beginPath(); g.moveTo(cx - 30, cy + 14); g.lineTo(cx + 30, cy + 14); g.strokePath();
-      g.fillStyle(0x5a4a30, 0.9);
-      g.fillCircle(cx + 12, cy + 14, 3);
-    } else if (entryId === 'baba_revelation') {
-      // Burnt braid over candle flame
-      g.lineStyle(1, 0x5a4a30, 0.6);
-      // Braid — wavy line
-      g.beginPath();
-      g.moveTo(cx - 16, cy - 16);
-      for (let i = 0; i < 6; i++) g.lineTo(cx - 16 + i * 6, cy - 16 + (i % 2 ? 4 : -4));
-      g.strokePath();
-      // Burn darkening at end
-      g.fillStyle(0x1a0e08, 0.5);
-      g.fillCircle(cx + 14, cy - 14, 4);
-      // Candle
-      g.fillStyle(0xe8dfc0, 0.8);
-      g.fillRect(cx - 2, cy, 4, 14); // wax
-      g.fillStyle(0xffb347, 0.9);
-      g.fillTriangle(cx, cy - 6, cx - 3, cy + 2, cx + 3, cy + 2); // flame
-      g.fillStyle(0xffb347, 0.15);
-      g.fillCircle(cx, cy - 2, 10); // glow
-    } else if (entryId === 'ezra_boots') {
-      // Boot with copper wire at heel
-      g.lineStyle(1, 0x5a4a30, 0.6);
-      g.beginPath();
-      g.moveTo(cx - 10, cy - 14); g.lineTo(cx - 10, cy + 6); g.lineTo(cx + 16, cy + 6);
-      g.lineTo(cx + 16, cy + 2); g.lineTo(cx + 4, cy + 2); g.lineTo(cx + 4, cy - 14);
-      g.closePath(); g.strokePath();
-      g.fillStyle(0x3a2a1a, 0.3);
-      g.fillRect(cx - 10, cy - 14, 14, 20);
-      // Copper wire at heel
-      g.lineStyle(1, 0xc8782a, 0.9);
-      g.beginPath();
-      g.moveTo(cx - 10, cy + 2); g.lineTo(cx - 14, cy + 6); g.lineTo(cx - 10, cy + 6);
-      g.strokePath();
-    } else if (entryId === 'domovoi_watching') {
-      // Chimney smoke forming face
-      g.fillStyle(0x5a4a30, 0.5);
-      g.fillRect(cx - 4, cy + 4, 8, 18); // chimney
-      // Smoke wisps forming face
-      g.fillStyle(0x8a7a5a, 0.25);
-      g.fillCircle(cx, cy - 6, 8);
-      g.fillCircle(cx - 4, cy - 12, 6);
-      g.fillCircle(cx + 4, cy - 14, 5);
-      // Face in smoke
-      g.fillStyle(0x5a4a30, 0.35);
-      g.fillCircle(cx - 3, cy - 10, 1.5); // eye
-      g.fillCircle(cx + 3, cy - 10, 1.5); // eye
-      g.lineStyle(1, 0x5a4a30, 0.25);
-      g.beginPath(); g.moveTo(cx - 2, cy - 5); g.lineTo(cx + 2, cy - 5); g.strokePath(); // mouth
-    } else if (entryId === 'ibbur_rivka') {
-      // Two silhouettes in one body
-      g.fillStyle(0x5a4a30, 0.4);
-      g.fillCircle(cx - 4, cy - 16, 5); // head 1
-      g.fillStyle(0x5a4a30, 0.25);
-      g.fillCircle(cx + 4, cy - 16, 5); // head 2 (ghostly)
-      g.fillStyle(0x5a4a30, 0.35);
-      g.fillRect(cx - 6, cy - 11, 12, 20); // shared body
-      // Hands sorting herbs
-      g.fillStyle(0x5a7a3a, 0.4);
-      g.fillCircle(cx - 10, cy + 4, 3);
-      g.fillCircle(cx + 10, cy + 4, 3);
-      g.fillCircle(cx - 8, cy + 8, 2);
-    } else if (entryId === 'nocnica_cost') {
-      // Peripheral shadow, slightly to one side
-      g.fillStyle(0x5a4a30, 0.15);
-      g.fillCircle(cx + 20, cy - 2, 14); // shadow mass
-      g.fillStyle(0x5a4a30, 0.25);
-      g.fillCircle(cx + 22, cy - 8, 6); // head shape
-      // Watching hand — the mark
-      g.lineStyle(1, 0xc8922a, 0.5);
-      g.beginPath(); g.moveTo(cx - 10, cy + 6); g.lineTo(cx - 10, cy - 4); g.strokePath();
-      g.fillStyle(0xc8922a, 0.3);
-      g.fillCircle(cx - 10, cy, 3);
-    } else if (entryId === 'observe_idol') {
-      // Idol face, eyes open
-      g.fillStyle(0x5a4a30, 0.7);
-      g.fillRect(cx - 5, cy - 20, 10, 24); // body
-      g.fillCircle(cx, cy - 24, 6); // head
-      // Eyes open — amber
-      g.fillStyle(0xc8922a, 0.9);
-      g.fillRect(cx - 4, cy - 25, 3, 2);
-      g.fillRect(cx + 1, cy - 25, 3, 2);
-    } else if (entryId === 'observe_board') {
-      // Window with one new plank
-      g.lineStyle(1, 0x5a4a30, 0.5);
-      g.strokeRect(cx - 14, cy - 14, 28, 22);
-      // Old planks
-      g.fillStyle(0x5a4a30, 0.3);
-      g.fillRect(cx - 12, cy - 12, 24, 4);
-      g.fillRect(cx - 12, cy - 4, 24, 4);
-      g.fillRect(cx - 12, cy + 4, 24, 4);
-      // One new plank — lighter
-      g.fillStyle(0xa08860, 0.5);
-      g.fillRect(cx - 12, cy - 4, 24, 4);
-    } else if (entryId === 'observe_firefly') {
-      // Jar with one brighter dot
-      g.lineStyle(1, 0x5a4a30, 0.5);
-      g.strokeRect(cx - 8, cy - 16, 16, 26); // jar body
-      g.strokeRect(cx - 6, cy - 18, 12, 4); // jar lid
-      // Fireflies — dim
-      g.fillStyle(0xc8a848, 0.3);
-      g.fillCircle(cx - 3, cy - 6, 2);
-      g.fillCircle(cx + 4, cy + 2, 2);
-      g.fillCircle(cx - 1, cy + 6, 2);
-      // One brighter — matches mark
-      g.fillStyle(0xffb347, 0.9);
-      g.fillCircle(cx + 2, cy - 2, 2);
-      g.fillStyle(0xffb347, 0.2);
-      g.fillCircle(cx + 2, cy - 2, 6);
-    } else if (entryId === 'observe_drawing') {
-      // The covered frame — cloth corner lifted, the hand beneath
-      g.lineStyle(1, 0x5a4a30, 0.6);
-      g.strokeRect(cx - 14, cy - 18, 28, 32);
-      g.fillStyle(0xd8d0b0, 0.5);
-      g.fillTriangle(cx - 14, cy - 18, cx + 6, cy - 18, cx - 14, cy + 2); // cloth
-      // The drawn hand
-      g.lineStyle(1, 0x3a2a1a, 0.7);
-      g.beginPath(); g.moveTo(cx + 2, cy + 8); g.lineTo(cx + 2, cy - 4); g.strokePath();
-      g.beginPath(); g.moveTo(cx - 2, cy + 2); g.lineTo(cx - 2, cy - 6); g.strokePath();
-      g.beginPath(); g.moveTo(cx + 6, cy + 2); g.lineTo(cx + 6, cy - 6); g.strokePath();
-      // The mark on the palm — the only warm thing in the frame
-      g.fillStyle(0xc8922a, 0.9);
-      g.fillCircle(cx + 2, cy + 4, 2);
-      g.fillStyle(0xc8922a, 0.25);
-      g.fillCircle(cx + 2, cy + 4, 5);
-    } else if (entryId === 'doc_rivka') {
-      // Regency seal, cracked
-      g.lineStyle(1, 0x5a4a30, 0.5);
-      g.strokeCircle(cx, cy - 4, 14);
-      g.strokeCircle(cx, cy - 4, 10);
-      // Seal letter
-      g.fillStyle(0x5a4a30, 0.6);
-      g.fillRect(cx - 3, cy - 10, 6, 12);
-      // Crack
-      g.lineStyle(1, 0x8a6a40, 0.7);
-      g.beginPath();
-      g.moveTo(cx - 8, cy - 14); g.lineTo(cx + 2, cy - 4); g.lineTo(cx + 10, cy + 6);
-      g.strokePath();
-    } else if (entryId === 'ritual_roads') {
-      // Five roads straightening, viewed from above
-      g.fillStyle(0x5a4a30, 0.4);
-      g.fillCircle(cx, cy, 4); // center
-      const angles = [-90, -36, 36, 108, 180];
-      for (const a of angles) {
-        const rad = a * Math.PI / 180;
-        g.lineStyle(2, 0x5a4a30, 0.6);
-        g.beginPath();
-        g.moveTo(cx, cy);
-        g.lineTo(cx + Math.cos(rad) * 26, cy + Math.sin(rad) * 26);
-        g.strokePath();
-      }
-      // Thread knots at midpoints
-      g.fillStyle(0x4a5a7a, 0.7);
-      for (const a of angles) {
-        const rad = a * Math.PI / 180;
-        g.fillCircle(cx + Math.cos(rad) * 13, cy + Math.sin(rad) * 13, 2);
-      }
-    }
-
-    container.add(g);
-    this._journalRightItems.push(g);
-    return g;
+  // The traveller's own drawings: ink and wash on the page, one colour each.
+  // Returns the height taken. They are drawn at whole sizes where there is
+  // room, and smaller on small screens.
+  _drawJournalIllustration(container, cx, top, entryId, room) {
+    const i = JOURNAL_PICTURES.indexOf(entryId);
+    if (i < 0 || room < 48 || !this.textures.exists('journal_pics')) return 0;
+    const PW = 316, PH = 176;
+    let k = Math.min((this._journalRightW - 36) / PW, room / PH);
+    if (k >= 1) k = Math.min(Math.floor(k), 3);
+    this.textures.get('journal_pics').setFilter(k < 1
+      ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
+    const im = this.add.image(Math.round(cx - PW * k / 2), Math.round(top), 'journal_pics', i)
+      .setOrigin(0, 0).setScale(k);
+    container.add(im);
+    this._journalRightItems.push(im);
+    return Math.round(PH * k);
   },
   // ── "Carried" — the player's possessions, bottom of the left page ──
   _buildJournalCarried(container) {
@@ -5863,15 +5622,19 @@ Object.assign(GameScene.prototype, {
     const cam = this.cameras.main;
     const w = cam.width, h = cam.height;
 
+    // What is seen (17-visions.js); without it the words stand alone
+    const picture = this.openVisionPicture(index, v.duration);
+    const big = Phaser.Math.Clamp(h / 720, 0.85, 1.7);
+
     // Create overlay graphics
     const overlay = this.add.graphics();
-    overlay.setDepth(1100); overlay.setScrollFactor(0);
+    overlay.setDepth(picture ? 1101 : 1100); overlay.setScrollFactor(0);
 
     // Create text container
     const textBox = this.add.graphics();
     textBox.setDepth(1101); textBox.setScrollFactor(0);
 
-    const visionText = this.add.text(w / 2, h / 2, '', {
+    const visionText = this.add.text(w / 2, picture ? h * (w < 640 ? 0.74 : 0.80) : h / 2, '', {
       fontFamily: 'Georgia, serif',
       fontSize: '15px',
       color: '#e8dcc8',
@@ -5882,11 +5645,11 @@ Object.assign(GameScene.prototype, {
       lineSpacing: 6,
     }).setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(1102).setAlpha(0);
 
-    const closingText = this.add.text(w / 2, h - 60, '', {
+    const closingText = this.add.text(w / 2, picture ? h * (w < 640 ? 0.89 : 0.925) : h - 60, '', {
       fontFamily: 'Georgia, serif',
-      fontSize: '13px',
+      fontSize: Math.round(16 * big) + 'px',
       fontStyle: 'italic',
-      color: '#aa9977',
+      color: picture ? '#cdbb96' : '#aa9977',
       stroke: '#0e0e14',
       strokeThickness: 2,
       wordWrap: { width: w * 0.6 },
@@ -5895,7 +5658,23 @@ Object.assign(GameScene.prototype, {
     }).setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(1102).setAlpha(0);
 
     // ── TRANSITION IN ─────────────────────────────────────────────
-    if (v.transition === 'white') {
+    if (picture) {
+      // The picture brings its own light. White: it arrives out of the glare.
+      // Lab: it is lost in it, just before a face could be seen.
+      const flash = (alpha, ms, wait) => setTimeout(() => { if (scene0.visionActive) scene0.tweens.add({ targets: overlay, alpha, duration: ms }); }, wait);
+      const scene0 = this;
+      overlay.fillStyle(0xfdfaf0, 1).fillRect(0, 0, w, h).setAlpha(0);
+      if (v.transition === 'white') { flash(1, 700, 0); flash(0, 1500, 900); }
+      if (v.transition === 'lab') {
+        flash(1, 260, 15300);                       // and it stays white: the vision cuts
+        setTimeout(() => {
+          if (!scene0.visionActive) return;
+          visionText.setVisible(false);
+          closingText.setColor('#4a3826').setStroke('#fdfaf0', 0);
+        }, 15480);
+      }
+      if (v.transition === 'shake') this.cameras.main.shake(3000, 0.008, false);
+    } else if (v.transition === 'white') {
       overlay.fillStyle(0xffffff, 0.65);
       overlay.fillRect(0, 0, w, h);
       overlay.setAlpha(0);
@@ -5931,8 +5710,8 @@ Object.assign(GameScene.prototype, {
         const isStage = line.text.startsWith('[');
         const isVoice = line.voice;
         visionText.setFontStyle('italic');
-        visionText.setColor(isStage ? '#9a8a72' : (isVoice ? '#f0e0b8' : '#e8dcc8'));
-        visionText.setFontSize(isStage ? '17px' : (isVoice ? '22px' : '20px'));
+        visionText.setColor(isStage ? (picture ? '#c8b48e' : '#9a8a72') : (isVoice ? '#ffe9b8' : '#f2e8d4'));
+        visionText.setFontSize(Math.round((isStage ? 17 : (isVoice ? 23 : 21)) * big) + 'px');
         visionText.setText(line.text);
         visionText.setAlpha(0);
         scene.tweens.add({ targets: visionText, alpha: 1, duration: 800 });
@@ -5973,9 +5752,11 @@ Object.assign(GameScene.prototype, {
     // Note: Phaser tween onComplete is unreliable, so we use setTimeout for cleanup
     setTimeout(() => {
       // Fade everything out
+      if (picture) picture.fade(1500);
       scene.tweens.add({ targets: [overlay, textBox, visionText, closingText], alpha: 0, duration: 1500, ease: 'Sine.easeOut' });
       // Clean up after fade completes (setTimeout instead of onComplete)
       setTimeout(() => {
+        if (picture) picture.free();
         overlay.destroy();
         textBox.destroy();
         visionText.destroy();
@@ -6190,7 +5971,7 @@ Object.assign(GameScene.prototype, {
     this.time.delayedCall(13500, () => { this._cutsceneActive = false; this._poludnicaHush = false; });
     // She appears at the idol, wherever the last knot was tied — so the
     // camera goes to her, and comes home once she has dissolved
-    this.focusCamera({ x: this.idolScreenX, y: this.idolScreenY, dy: -18, zoom: 1.4 });
+    this.focusCamera({ x: this.idolScreenX, y: this.idolScreenY, dy: -30, zoom: 1.7 });
     this.time.delayedCall(12000, () => this.releaseCamera());
     const cam = this.cameras.main;
     const w = cam.width, h = cam.height;
@@ -6230,8 +6011,8 @@ Object.assign(GameScene.prototype, {
       // ── Phase 4: She nods once (at 6s) — only her head moves ─────
       setTimeout(() => {
         scene.tweens.add({
-          targets: her.head, y: her.head.y + 3, duration: 700,
-          ease: 'Sine.easeInOut', yoyo: true, hold: 350,
+          targets: her.nod, v: 4, duration: 900,
+          ease: 'Sine.easeInOut', yoyo: true, hold: 450,
         });
       }, 3000);
 
@@ -6285,88 +6066,46 @@ Object.assign(GameScene.prototype, {
     // player picks up the Codex AND moves within 3 tiles of the southern
     // exit road. See triggerWellnessOfficer() for the orchestrated scene.
   },
-  // Her figure: white linen, wheat hair, a wreath of ears and poppies, and
-  // a sickle held low. Half again as tall as anyone in the village, no
-  // shadow, and a face with nothing written on it. Head and body are
-  // separate pictures so that she can nod.
+  // Her figure: white linen, wheat hair that ends in ears of wheat, a crown
+  // of the same with poppies in it, and a sickle held low. Twice as tall as
+  // anyone in the village, no shadow, and a face with nothing written on it.
+  // The sheet holds 5 steps of the nod (down) by 8 moments of the heat (across).
   _makePoludnica(x, y) {
-    const make = (key, w, h, draw) => {
-      if (this.textures.exists(key)) return key;
-      const t = this.textures.createCanvas(key, w, h), c = t.getContext();
-      draw((col, px, py, pw = 1, ph = 1) => { c.fillStyle = col; c.fillRect(px, py, pw, ph); });
-      t.refresh(); t.setFilter(Phaser.Textures.FilterMode.NEAREST);
-      return key;
-    };
-    make('poludnica_body', 48, 66, (p) => {
-      const L = '#fbf6e6', M = '#e9dfc4', D = '#c9b88e', R = '#b0342a', K = '#8a2620';
-      // long skirt, widening to a hem that never quite meets the ground
-      for (let j = 0; j < 42; j++) {
-        const half = Math.round(5 + j * 0.22 + (j > 34 ? (j - 34) * 0.35 : 0));
-        p(M, 24 - half, 22 + j, half * 2, 1);
-        p(L, 24 - half + 2, 22 + j, Math.max(2, Math.round(half * 0.9)), 1);
-        p(D, 24 + half - 2, 22 + j, 2, 1);
-        if (j > 5) { p(D, 24 - Math.round(half * 0.35), 22 + j); p(D, 24 + Math.round(half * 0.45), 22 + j); }
-      }
-      for (let i = -14; i <= 14; i++) if (((i % 4) + 4) % 4 < 2) p(R, 24 + i, 57);   // embroidered hem
-      p(K, 11, 59, 27, 1);
-      for (let i = -16; i <= 16; i += 3) p(L, 24 + i, 64, 2, 1 + (i & 1));           // the hem frays into light
-      // bodice, sash
-      p(M, 18, 4, 12, 18); p(L, 19, 4, 7, 18); p(D, 28, 6, 2, 16);
-      p(R, 23, 6, 2, 9); p(K, 22, 8); p(K, 25, 10); p(K, 22, 12);
-      p(R, 18, 20, 12, 2); p(R, 20, 22, 2, 12); p(K, 20, 33, 2, 2); p(R, 17, 22, 1, 7);
-      // sleeves: her right arm hangs, the left holds the sickle
-      for (let j = 0; j < 20; j++) {
-        p(M, 14 - Math.round(j * 0.12), 5 + j, 5, 1); p(L, 14 - Math.round(j * 0.12), 5 + j, 2, 1);
-        p(M, 29 + Math.round(j * 0.12), 5 + j, 5, 1); p(D, 33 + Math.round(j * 0.12), 5 + j, 1, 1);
-      }
-      p(R, 11, 24, 6, 1); p(R, 31, 24, 6, 1);
-      p('#efe0c6', 12, 25, 3, 4); p('#efe0c6', 33, 25, 3, 4);
-      // sickle: dark handle, bright crescent curling down
-      p('#4a3020', 34, 27, 2, 6);
-      [[36, 33], [38, 34], [40, 36], [41, 38], [42, 41], [41, 44], [40, 46], [38, 48]].forEach(([a, b]) => p('#8f8a80', a, b, 2, 3));
-      [[36, 33], [38, 34], [40, 36], [41, 38], [42, 41]].forEach(([a, b]) => p('#fffbe8', a, b, 1, 2));
-      // hair falling over the shoulders, down to the waist
-      for (let j = 0; j < 25; j++) {
-        p('#d9b866', 17 - (j > 14 ? 1 : 0), 1 + j, 3, 1); p('#b8923f', 19, 1 + j);
-        p('#d9b866', 28 + (j > 14 ? 1 : 0), 1 + j, 3, 1); p('#b8923f', 28, 1 + j);
-      }
-    });
-    make('poludnica_head', 28, 28, (p) => {
-      p('#b8923f', 7, 8, 14, 16); p('#d9b866', 7, 8, 3, 16); p('#d9b866', 18, 8, 3, 16);  // hair
-      p('#f6ead2', 9, 9, 10, 12); p('#f6ead2', 10, 21, 8, 1); p('#fffaf0', 10, 10, 5, 9); // face
-      p('#dcc9a4', 17, 11, 2, 9); p('#e4d2ae', 12, 23, 4, 3);
-      p('#a89468', 10, 14, 3, 1); p('#a89468', 15, 14, 3, 1);                             // closed eyes
-      p('#8a7448', 11, 15, 1, 1); p('#8a7448', 16, 15, 1, 1);
-      p('#c08a72', 13, 19, 2, 1);
-      for (let i = 0; i < 16; i++) p(i % 3 ? '#c79a3e' : '#ecc865', 6 + i, 7 - (i % 2), 1, 3); // wheat wreath
-      [[4, 5], [6, 3], [9, 1], [18, 1], [21, 3], [23, 5]].forEach(([a, b]) => { p('#ecc865', a, b, 1, 4); p('#b8842c', a + 1, b + 1, 1, 3); });
-      [[7, 6], [13, 4], [19, 6]].forEach(([a, b]) => {                                     // three poppies
-        p('#c8342a', a - 1, b, 4, 3); p('#e2503c', a, b - 1, 2, 2); p('#1a1010', a, b + 1, 2, 1);
-      });
-    });
-    const S = 1.18;
+    if (!this.textures.exists('poludnica')) {        // the picture did not arrive: light alone
+      const root = this.add.container(x, y).setDepth(1050), glow = this.add.container(x, y).setDepth(1049);
+      return { root, glow, nod: { v: 0 }, stop: () => {} };
+    }
+    const nod = { v: 0 };
     const figure = (alpha, tint) => {
-      const body = this.add.image(0, 0, 'poludnica_body').setOrigin(0.5, 1).setScale(S);
-      const head = this.add.image(0, -61 * S, 'poludnica_head').setOrigin(0.5, 25 / 28).setScale(S);
-      const c = this.add.container(0, 0, [body, head]).setAlpha(alpha);
-      if (tint) { body.setTintFill(tint); head.setTintFill(tint); }
-      c.head = head;
-      return c;
+      const im = this.add.image(0, 0, 'poludnica', 0).setOrigin(0.5, 106 / 120).setAlpha(alpha);
+      if (tint) im.setTintFill(tint);
+      return im;
     };
     // Two pale echoes sway behind her: air shaking over hot ground
-    const echoA = figure(0.16, 0xfff2c4), echoB = figure(0.16, 0xfff2c4), main = figure(0.96);
-    const root = this.add.container(x, y, [echoA, echoB, main]).setDepth(1050);
+    const echoA = figure(0.15, 0xfff2c4), echoB = figure(0.15, 0xfff2c4), main = figure(1);
+    const dust = this.add.graphics();
+    const root = this.add.container(x, y, [echoA, echoB, main, dust]).setDepth(1050);
     this._makeRadialTexture('noon_grad', [
-      [0, 'rgba(255,246,206,0.7)'], [0.4, 'rgba(255,226,150,0.26)'], [1, 'rgba(255,214,130,0)'],
+      [0, 'rgba(255,214,112,0.42)'], [0.35, 'rgba(255,196,84,0.26)'], [0.7, 'rgba(255,190,80,0.08)'], [1, 'rgba(255,190,80,0)'],
     ]);
-    const glow = this.add.image(x, y - 44, 'noon_grad').setDisplaySize(210, 230).setDepth(1049).setBlendMode(Phaser.BlendModes.ADD);
+    const glow = this.add.image(x, y - 58, 'noon_grad').setDisplaySize(230, 260).setDepth(1049).setBlendMode(Phaser.BlendModes.ADD);
+    // Chaff from a field nobody has cut, rising where there is no wind
+    const chaff = Array.from({ length: 26 }, () => ({ x: (Math.random() - 0.5) * 120, y: -Math.random() * 130, v: 5 + Math.random() * 9, p: Math.random() * 6.3 }));
+    const COL = [0xfff3c0, 0xf6d070, 0xe0a840];
     const sway = this.time.addEvent({ delay: 33, loop: true, callback: () => {
-      const t = this.time.now;
-      echoA.setPosition(Math.sin(t * 0.0031) * 4, Math.sin(t * 0.0017) * 1.5);
-      echoB.setPosition(-Math.sin(t * 0.0027 + 1) * 4, Math.cos(t * 0.0021) * 1.5);
-      main.y = Math.sin(t * 0.0012) * 1.2 - 2;       // she does not quite stand
+      const t = this.time.now, col = Math.floor(t / 170) % 8, f = Phaser.Math.Clamp(Math.round(nod.v), 0, 4) * 8;
+      main.setFrame(f + col); echoA.setFrame(f + (col + 3) % 8); echoB.setFrame(f + (col + 6) % 8);
+      echoA.setPosition(Math.round(Math.sin(t * 0.0031) * 4), Math.round(Math.sin(t * 0.0017) * 1.5));
+      echoB.setPosition(-Math.round(Math.sin(t * 0.0027 + 1) * 4), Math.round(Math.cos(t * 0.0021) * 1.5));
+      main.y = Math.round(Math.sin(t * 0.0012) * 1.2 - 2);       // she does not quite stand
+      dust.clear();
+      chaff.forEach((c, i) => {
+        c.y -= c.v * 0.033; if (c.y < -138) { c.y = 6; c.x = (Math.random() - 0.5) * 120; }
+        dust.fillStyle(COL[i % 3], 0.9 * Math.min(1, (138 + c.y) / 40));
+        dust.fillRect(Math.round(c.x + Math.sin(t * 0.0011 + c.p) * 5), Math.round(c.y), i % 4 ? 1 : 2, 1);
+      });
     } });
-    return { root, glow, head: main.head, stop: () => sway.remove() };
+    return { root, glow, nod, stop: () => sway.remove() };
   },
   // ══════════════════════════════════════════════════════════════════
   //  PROXIMITY TRIGGER — fires the closing scene once the player picks
@@ -12519,23 +12258,27 @@ Object.assign(GameScene.prototype, {
     }
     const g = this._weatherGfx;
     g.clear();
-    if (this.town && this.town.isInterior) return; // weather stays outside
+    // Weather stays outside, and noon has none
+    const outside = !(this.town && this.town.isInterior) && !this._poludnicaHush;
+    if (this._mistIms) this._mistIms.forEach((m) => m.setVisible(outside && w === 'mist'));
+    if (!outside) return;
 
     if (w === 'mist') {
       // Two soft bands drifting across the screen, wrapping
       this._mistShift = (this._mistShift + delta * 0.008) % (cam.width + 600);
-      const bands = [
-        { y: cam.height * 0.38, h: 60, a: 0.07, off: 0 },
-        { y: cam.height * 0.62, h: 90, a: 0.10, off: cam.width * 0.55 },
-      ];
-      for (const b of bands) {
-        const x = ((this._mistShift + b.off) % (cam.width + 600)) - 300;
-        g.fillStyle(0xc8ccd4, b.a);
-        g.fillEllipse(x, b.y, 700, b.h);
-        g.fillEllipse(x + 420, b.y + 24, 520, b.h * 0.7);
-        g.fillStyle(0xc8ccd4, b.a * 0.6);
-        g.fillEllipse(x - 380, b.y - 16, 480, b.h * 0.8);
+      if (!this._mistIms) {
+        this._makeRadialTexture('mist_grad', [
+          [0, 'rgba(255,255,255,0.40)'], [0.5, 'rgba(255,255,255,0.17)'], [1, 'rgba(255,255,255,0)'],
+        ]);
+        this._mistIms = Array.from({ length: 6 }, () =>
+          this.add.image(0, 0, 'mist_grad').setScrollFactor(0).setDepth(998).setTint(0xc8ccd4));
       }
+      [[0.38, 60, 0.30, 0], [0.62, 90, 0.42, 0.55]].forEach(([y, h, al, off], i) => {
+        const x = ((this._mistShift + cam.width * off) % (cam.width + 600)) - 300, m = this._mistIms;
+        m[i * 3].setPosition(x, cam.height * y).setDisplaySize(900, h * 2).setAlpha(al);
+        m[i * 3 + 1].setPosition(x + 420, cam.height * y + 24).setDisplaySize(700, h * 1.5).setAlpha(al);
+        m[i * 3 + 2].setPosition(x - 380, cam.height * y - 16).setDisplaySize(640, h * 1.7).setAlpha(al * 0.6);
+      });
     } else if (w === 'drizzle') {
       // Fine rain, drifting slightly with the world's wind
       if (this._drops.length === 0) {
@@ -15488,6 +15231,169 @@ Object.assign(GameScene.prototype, {
       .setDisplaySize(26 + lv * 5 + boost * 14, 24 + lv * 5 + boost * 12);
   },
 });
+// ═══ THE FIVE VISIONS, PAINTED — GameScene prototype extension ═══
+// The words and their timing live in getVisionData(). Here is what is seen
+// while they are read: pictures in assets/visions (tools/art/visions.py),
+// each vision in two to five states that follow the lines. All times are in
+// milliseconds from the moment the knot is tied.
+const VISION_FILES = ['hands_a', 'hands_b', 'door_a', 'door_b', 'shoes', 'door_c', 'lab_a', 'lab_b', 'lab_c',
+  'road', 'runner', 'page', 'song_0', 'song_3', 'song_5', 'song_7', 'song_8'];
+// The drawings in the journal, in the order of the sheet
+const JOURNAL_PICTURES = [
+  'vision_1', 'vision_2', 'vision_3', 'vision_4', 'vision_5', 'baba_revelation', 'ezra_boots',
+  'domovoi_watching', 'ibbur_rivka', 'nocnica_cost', 'observe_board', 'observe_firefly',
+  'observe_drawing', 'doc_rivka', 'baba_names', 'stroke_flame', 'stroke_bread', 'fragment_two',
+  'one_short', 'ladder_room', 'lamp_odd', 'sevens', 'srulik_referral', 'knock_first',
+  'custom_offering', 'custom_noon', 'custom_nocnica', 'custom_wisps', 'observe_idol', 'idle',
+  'ritual_roads', 'custom_perimeter', 'sleeper_eye', 'stroke_breath',
+];
+function preloadVisions(scene) {
+  if (!scene.textures.exists('journal_pics')) scene.load.spritesheet('journal_pics', 'assets/journal/journal.png', { frameWidth: 316, frameHeight: 176 });
+  VISION_FILES.forEach((k) => { if (!scene.textures.exists('vi_' + k)) scene.load.image('vi_' + k, 'assets/visions/' + k + '.png'); });
+  if (!scene.textures.exists('poludnica')) scene.load.spritesheet('poludnica', 'assets/visions/poludnica.png', { frameWidth: 112, frameHeight: 120 });
+  if (!scene.cache.json.exists('visions')) scene.load.json('visions', 'assets/visions/visions.json');
+}
+// [when, picture, how long the change takes]
+const VISION_PLAY = [
+  [[0, 'hands_a', 0], [8500, 'hands_b', 1500]],
+  // the door creaks at five seconds; it is shut again before the counting
+  [[0, 'door_a', 0], [5300, 'door_b', 500], [8700, 'shoes', 260], [11400, 'door_c', 500]],
+  [[0, 'lab_a', 0], [12500, 'lab_b', 900], [14300, 'lab_c', 700]],
+  [[0, 'road', 0], [8200, 'page', 500], [11700, 'road', 600]],
+  // the light falls in steps as the voices end
+  [[0, 'song_0', 0], [6700, 'song_3', 900], [9700, 'song_5', 900], [12700, 'song_7', 900], [17700, 'song_8', 1100]],
+];
+// The eight voices of playVisionAudio('singing') end one by one; so do the
+// candles. The last one is held a little longer than its voice.
+const CANDLES_OUT = [4000, 5500, 7000, 8500, 10000, 11500, 13000, 17900];
+
+Object.assign(GameScene.prototype, {
+  // Opens the picture of a vision; returns { fade(ms), free() }, or null if
+  // the pictures did not load: then the words appear as before.
+  openVisionPicture(index, duration) {
+    const art = this.cache.json.get('visions'), play = VISION_PLAY[index];
+    if (!art || play.some(([, k]) => !this.textures.exists('vi_' + k))) return null;
+    const st = makeStage(this, 1100, 0.5, { prefix: 'vi_', art: { w: 900, h: 420, vision: art } });
+    st.setScrollFactor(0).setAlpha(0);
+    // Every state is one picture; the newest lies on top and fades in
+    const shots = play.map(([at, key, ms], i) => ({ at, ms, im: st.picture(key).setAlpha(i ? 0 : 1) }));
+    const live = this['_vision' + index](st, art);
+    const W = this.cameras.main.width, H = this.cameras.main.height;
+    // A dark foot for the words to stand on
+    if (!this.textures.exists('vi_band')) {
+      const c = this.textures.createCanvas('vi_band', 4, 128), g = c.getContext(), q = g.createLinearGradient(0, 0, 0, 128);
+      q.addColorStop(0, 'rgba(5,6,12,0)'); q.addColorStop(0.45, 'rgba(5,6,12,0.62)'); q.addColorStop(1, 'rgba(5,6,12,0.92)');
+      g.fillStyle = q; g.fillRect(0, 0, 4, 128); c.refresh(); c.add('in', 0, 0, 2, 4, 124);     // the inner part only: the edges would bleed into each other
+    }
+    const band = this.add.image(0, H, 'vi_band', 'in').setOrigin(0, 1).setDisplaySize(W, H * 0.42).setScrollFactor(0).setDepth(1101).setAlpha(0);
+    // Real time, like the timers that show the words: they must not drift apart
+    const t0 = performance.now();
+    let t = 0, out = 1, outMs = 0;
+    const step = (time, delta) => {
+      if (!st.scene) return;
+      const dt = Math.min(delta, 100); t = performance.now() - t0;
+      // What is fully covered is not drawn, or it would shine through later
+      let top = 0;
+      shots.forEach((s, i) => {
+        const a = i ? Phaser.Math.Clamp((t - s.at) / Math.max(1, s.ms), 0, 1) : 1;
+        s.im.setAlpha(a); if (a === 1) top = i;
+      });
+      shots.forEach((s, i) => s.im.setVisible(i >= top));
+      // drawn slowly closer, the way one leans towards a memory
+      st.fit();
+      const z = 1 + 0.05 * Math.min(1, t / duration), v = st.view;
+      st.setScale(st.scaleX * z).setPosition(st.x - (z - 1) * (450 * v.s), st.y - (z - 1) * (200 * v.s));
+      if (live) live(t, dt, st);
+      if (outMs) out = Math.max(0, out - dt / outMs);
+      const a = Math.min(1, t / 900) * out;
+      st.setAlpha(a); band.setAlpha(a);
+    };
+    this.events.on('update', step);
+    const free = () => { this.events.off('update', step); st.free(); band.destroy(); };
+    this.events.once('shutdown', free);
+    return { fade: (ms) => { outMs = ms; }, free: () => { this.events.off('shutdown', free); free(); } };
+  },
+
+  // ── 1. The writing table: only the candle moves ────────────────────
+  _vision0(st, art) {
+    const [x, y] = art.hands.flame, big = st.glow(x, y, 190, 0.34), small = st.glow(x, y, 46, 0.55);
+    return (t) => {
+      const f = Math.sin(t * 0.011) * 0.5 + Math.sin(t * 0.0173 + 1) * 0.3 + Math.sin(t * 0.0041) * 0.4;
+      big.setAlpha(0.30 + 0.055 * f); small.setAlpha(0.52 + 0.10 * f);
+    };
+  },
+  // ── 2. The door: the light under it is not a lamp ──────────────────
+  _vision1(st, art) {
+    const [x, y] = art.door.gap, cold = st.glow(x, y, 74, 0.3, true);
+    return (t) => cold.setAlpha(t < 5400 || t > 11800 ? 0.26 + 0.05 * Math.sin(t * 0.0021) + (Math.sin(t * 0.037) > 0.96 ? -0.12 : 0) : 0);
+  },
+  // ── 3. The laboratory: candles beside the glass ────────────────────
+  _vision2(st, art) {
+    const fl = art.lab.flames.map(([x, y]) => st.glow(x, y, 42, 0.4));
+    return (t) => fl.forEach((g, i) => g.setAlpha(t > 14600 ? 0 : 0.38 + 0.07 * Math.sin(t * 0.012 + i * 2) + 0.04 * Math.sin(t * 0.0191 + i)));
+  },
+  // ── 4. The road: the runner, and what does not need to hurry ───────
+  _vision3(st, art) {
+    const lights = art.road.lights.map(([x, y]) => ({ x, y, halo: st.glow(x, y, 60, 0.5, true), core: st.glow(x, y, 14, 1, true) }));
+    const [w, h] = art.road.runner, runner = st.picture('runner');
+    for (let i = 0; i < 8; i++) if (!runner.texture.has('r' + i)) runner.texture.add('r' + i, 0, i * w * 2, 0, w * 2, h * 2);
+    runner.setFrame('r0').setOrigin(0.5, 1);
+    const rune = st.glow(art.road.rune[0], art.road.rune[1], 60, 0);
+    const sparks = st.brush();
+    return (t) => {
+      const page = t > 8300 && t < 11800, second = t >= 11800;
+      // the page covers the road, so the road's own light has to go with it
+      lights.forEach((l, i) => {
+        const near = second ? 1.55 + (t - 11800) / 9000 : 1 + t / 16000, dx = (i - 1) * (near - 1) * 26;
+        const a = page ? 0 : 1;
+        l.halo.setPosition(l.x + dx, l.y + (near - 1) * 9).setDisplaySize(96 * near, 96 * near).setAlpha(a * (0.46 + 0.04 * Math.sin(t * 0.0016)));
+        l.core.setPosition(l.x + dx, l.y + (near - 1) * 9).setDisplaySize(26 * near, 26 * near).setAlpha(a);
+      });
+      const q = second ? 0.62 + (t - 11800) / 7600 : t / 9600;              // how far down the road
+      const k = 0.26 * Math.pow(5.4, Math.min(1.35, q));
+      runner.setVisible(!page).setFrame('r' + (Math.floor(t / 82) % 8)).setScale(0.5 * k)
+        .setPosition(446 + 95 * Math.pow(q, 1.7), 236 + 128 * Math.pow(k / 1.4, 1.1) + 14 * k);
+      rune.setAlpha(page ? 0.30 + 0.16 * Math.sin(t * 0.0045) : 0);
+      // five pieces, five roads
+      sparks.clear();
+      if (second) for (let i = 0; i < 5; i++) {
+        const s = Phaser.Math.Clamp((t - 12000 - i * 260) / 3600, 0, 1); if (s <= 0 || s >= 1) continue;
+        const an = -2.75 + i * 0.58, r = 40 + 330 * s * (1.3 - 0.3 * s), x = Math.round(520 + Math.cos(an) * r), y = Math.round(270 + Math.sin(an) * r * 0.62 - 10 * Math.sin(s * 9));
+        sparks.fillStyle(0xf08a2c, 0.30 * (1 - s)); sparks.fillRect(x - 4, y - 4, 9, 9);
+        sparks.fillStyle(0xffd890, 1 - s * s); sparks.fillRect(x - 2, y - 2, 4, 4);
+      }
+      const shake = t < 3000 ? 1 - t / 3000 : 0;                             // the first steps lurch
+      if (shake) st.setPosition(st.x + Math.sin(t * 0.021) * 7 * shake, st.y + Math.abs(Math.sin(t * 0.0195)) * 9 * shake);
+    };
+  },
+  // ── 5. The last song: eight candles, then seven ────────────────────
+  _vision4(st, art) {
+    const cs = art.song.flames.map(([x, y, d], i) => ({
+      x, y: y + 2, s: 3.1 / d, end: CANDLES_OUT[i], glow: st.glow(x, y, 116 / d, 0.5), smoke: [{ x, y: y - 2, s: 2.2 / d, dx: i % 2 ? 1 : -1, puffs: [] }],
+    }));
+    const g = st.brush();
+    // Then your own hand: dark, and after a moment not
+    const hand = ['hands0', 'hands4'].map((k) => {
+      const im = st.picture(k, 0, 0, 'op_'), W2 = im.texture.getSourceImage().width / 2;
+      if (!im.texture.has('h1')) im.texture.add('h1', 0, W2, 0, W2, im.texture.getSourceImage().height);
+      return im.setFrame('h1').setOrigin(0.5, 1).setAlpha(0);
+    });
+    const halo = st.glow(450, 300, 150, 0);
+    return (t, dt) => {
+      g.clear();
+      cs.forEach((c, i) => {
+        const left = c.end - t, a = Phaser.Math.Clamp(left / 260, 0, 1);
+        c.glow.setAlpha(a * (0.46 + 0.07 * Math.sin(t * 0.012 + i * 1.7) + 0.05 * Math.sin(t * 0.019 + i)));
+        if (left > 0) drawFlames(g, [{ x: c.x, y: c.y, s: c.s * (left < 500 ? 0.55 : 1) }], t + i * 330);
+        else if (left > -2600) drawSmoke(g, c.smoke, dt, 0x9a9cb4);
+      });
+      const up = Phaser.Math.Clamp((t - 18100) / 1100, 0, 1), e = 1 - Math.pow(1 - up, 3), v = st.view;
+      const y = v.y + v.h + 6 + (1 - e) * 300, lit = Phaser.Math.Clamp((t - 19500) / 900, 0, 1) * (0.72 + 0.28 * Math.sin(t * 0.004));
+      hand.forEach((im, i) => im.setPosition(450, y).setScale(0.5 * 0.80).setAlpha(up ? (i ? lit : 1) : 0));
+      halo.setPosition(450, y - 142).setAlpha(0.42 * lit);
+    };
+  },
+});
 
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -15935,6 +15841,7 @@ class MainMenuScene extends Phaser.Scene {
     sfx.preload(this);
     preloadPaint(this);
     preloadOpening(this);
+    preloadVisions(this);
   }
 
   create() {
@@ -16619,8 +16526,8 @@ function preloadOpening(scene) {
 // A stage is a container that covers the window whatever its shape. The
 // picture is enlarged twice with hard edges first, so its pixels stay crisp
 // at every size.
-function makeStage(scene, depth, cut = 0.5) {            // cut: how much of what does not fit is lost at the top
-  const art = scene.cache.json.get('opening');
+// cut: how much of what does not fit is lost at the top
+function makeStage(scene, depth, cut = 0.5, { prefix = 'op_', art = scene.cache.json.get('opening') } = {}) {
   const st = scene.add.container(0, 0).setDepth(depth);
   st.art = art;
   st.fit = () => {
@@ -16631,8 +16538,8 @@ function makeStage(scene, depth, cut = 0.5) {            // cut: how much of wha
   };
   st.fit();
   const made = [];
-  st.picture = (name, x = 0, y = 0) => {
-    const key = 'op_' + name, big = key + '_x2';
+  st.picture = (name, x = 0, y = 0, from = prefix) => {
+    const key = from + name, big = key + '_x2';
     if (!scene.textures.exists(big)) {
       const src = scene.textures.get(key).getSourceImage();
       const c = scene.textures.createCanvas(big, src.width * 2, src.height * 2), g = c.getContext();
@@ -16661,7 +16568,9 @@ function makeStage(scene, depth, cut = 0.5) {            // cut: how much of wha
   };
   st.brush = () => { const g = scene.add.graphics(); st.add(g); return g; };
   // The enlarged copies are only needed here; the towns want the memory
-  scene.events.once('shutdown', () => made.forEach((k) => { if (scene.textures.exists(k)) scene.textures.remove(k); }));
+  const drop = () => made.forEach((k) => { if (scene.textures.exists(k)) scene.textures.remove(k); });
+  scene.events.once('shutdown', drop);
+  st.free = () => { scene.events.off('shutdown', drop); st.destroy(); drop(); };
   return st;
 }
 

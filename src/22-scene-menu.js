@@ -37,6 +37,7 @@ class MainMenuScene extends Phaser.Scene {
     sfx.preload(this);
     preloadPaint(this);
     preloadOpening(this);
+    preloadVisions(this);
   }
 
   create() {

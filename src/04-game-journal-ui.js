@@ -343,7 +343,8 @@ Object.assign(GameScene.prototype, {
         return gameState.journal.entries.indexOf(a) - gameState.journal.entries.indexOf(b);
       });
     const listTop = lpy + 42;
-    const listH = PAGE_H - 190; // bottom of page reserved for the Carried section
+    const towns = new Set(entries.map((id) => JOURNAL_ENTRIES[id].town || 'wyrdow')).size;
+    const listH = PAGE_H - 190 - towns * 26; // room for the Carried section and the town headings
     const ROW_H = 28;
     const MAX_VISIBLE = Math.min(Math.floor(listH / ROW_H), 14);
     this._journalEntries = entries;
@@ -551,7 +552,7 @@ Object.assign(GameScene.prototype, {
     }
     if (offset + max < entries.length) {
       const dn = this.add.text(this._journalLeftPageCX,
-        this._journalListTop + max * this._journalRowH + 4, '\u25BC', {
+        flowY + 6, '\u25BC', {
           fontFamily: 'Georgia, serif', fontSize: '10px', color: '#a09070',
       }).setOrigin(0.5, 0.5).setResolution(this._journalDpr);
       container.add(dn);
@@ -573,9 +574,9 @@ Object.assign(GameScene.prototype, {
 
     if (!def) {
       // Empty state — idol illustration + prompt
-      const idleIllust = this._drawJournalIllustration(container, cx, ry + 60, 'idle');
+      const used = this._drawJournalIllustration(container, cx, ry + 20, 'idle', this._journalPageH - 120);
       // Prompt
-      const prompt = this.add.text(cx, ry + 140, 'Select an entry to read.', {
+      const prompt = this.add.text(cx, ry + 20 + used + 24, 'Select an entry to read.', {
         fontFamily: 'Georgia, serif', fontSize: '13px', fontStyle: 'italic', color: '#a09070',
       }).setOrigin(0.5, 0).setResolution(dpr);
       container.add(prompt);
@@ -601,281 +602,39 @@ Object.assign(GameScene.prototype, {
     container.add(catText);
     this._journalRightItems.push(catText);
     curY += 22;
-    // Illustration
-    this._drawJournalIllustration(container, cx, curY + 30, sel);
-    curY += 80;
-    // Entry text — handwritten style
+    // Entry text first: the drawing takes the room the words leave. On a
+    // small screen long entries are set smaller, so that they stay on the page
+    const bottom = this._journalPageY + this._journalPageH - 30;
     const bodyText = this.add.text(cx, curY, def.text, {
       fontFamily: 'Georgia, serif', fontSize: '13px', fontStyle: 'italic',
       color: '#4a3a20', wordWrap: { width: rw, useAdvancedWrap: true },
       lineSpacing: 10,
     }).setOrigin(0.5, 0).setResolution(dpr);
+    for (const [size, gap] of [[13, 7], [12, 6], [12, 4], [11, 3], [10, 2]]) {
+      if (bottom - curY - bodyText.height >= 96) break;
+      bodyText.setFontSize(size).setLineSpacing(gap);
+    }
+    const used = this._drawJournalIllustration(container, cx, curY, sel, bottom - curY - bodyText.height - 16);
+    bodyText.setY(curY + (used ? used + 16 : 8));
     container.add(bodyText);
     this._journalRightItems.push(bodyText);
   },
-  _drawJournalIllustration(container, cx, cy, entryId) {
-    const g = this.add.graphics();
-    const px = (x, y, w, h, color, a) => { g.fillStyle(color, a || 1); g.fillRect(cx - 40 + x, cy - 30 + y, w || 2, h || 2); };
-
-    if (entryId === 'idle') {
-      // Wyrdów idol with 5 roads
-      g.lineStyle(1, 0x5a4a30, 0.7);
-      // Five roads radiating
-      const angles = [-90, -36, 36, 108, 180];
-      for (const a of angles) {
-        const rad = a * Math.PI / 180;
-        g.beginPath();
-        g.moveTo(cx, cy);
-        g.lineTo(cx + Math.cos(rad) * 28, cy + Math.sin(rad) * 28);
-        g.strokePath();
-      }
-      // Idol body
-      g.fillStyle(0x5a4a30, 0.8);
-      g.fillRect(cx - 3, cy - 18, 6, 20);
-      g.fillRect(cx - 8, cy - 12, 16, 3);
-      // Head
-      g.fillCircle(cx, cy - 22, 5);
-      // Eyes
-      g.fillStyle(0xc8922a, 0.9);
-      g.fillRect(cx - 3, cy - 23, 2, 1);
-      g.fillRect(cx + 1, cy - 23, 2, 1);
-    } else if (entryId === 'vision_1') {
-      // Two hands, one glowing
-      g.lineStyle(1, 0x5a4a30, 0.6);
-      // Left hand
-      g.beginPath(); g.moveTo(cx - 18, cy); g.lineTo(cx - 18, cy - 14); g.strokePath();
-      g.beginPath(); g.moveTo(cx - 22, cy - 8); g.lineTo(cx - 22, cy - 18); g.strokePath();
-      g.beginPath(); g.moveTo(cx - 14, cy - 8); g.lineTo(cx - 14, cy - 18); g.strokePath();
-      g.fillStyle(0x5a4a30, 0.4);
-      g.fillRect(cx - 24, cy - 2, 14, 8);
-      // Right hand (glowing)
-      g.fillStyle(0xc8922a, 0.2);
-      g.fillCircle(cx + 18, cy - 4, 16);
-      g.lineStyle(1, 0xc8922a, 0.8);
-      g.beginPath(); g.moveTo(cx + 18, cy); g.lineTo(cx + 18, cy - 14); g.strokePath();
-      g.beginPath(); g.moveTo(cx + 14, cy - 8); g.lineTo(cx + 14, cy - 18); g.strokePath();
-      g.beginPath(); g.moveTo(cx + 22, cy - 8); g.lineTo(cx + 22, cy - 18); g.strokePath();
-      g.fillStyle(0xc8922a, 0.4);
-      g.fillRect(cx + 12, cy - 2, 14, 8);
-      // Glow mark
-      g.fillStyle(0xffb347, 0.5);
-      g.fillCircle(cx + 18, cy - 4, 4);
-    } else if (entryId === 'vision_2') {
-      // Door with light underneath, child silhouette
-      g.fillStyle(0x5a4a30, 0.6);
-      g.fillRect(cx - 12, cy - 24, 24, 40);
-      g.fillStyle(0xf0e8d0, 0.7);
-      g.fillRect(cx - 10, cy + 12, 20, 4); // light under door
-      g.lineStyle(1, 0x3a2a1a, 0.5);
-      g.strokeRect(cx - 12, cy - 24, 24, 40);
-      // Door handle
-      g.fillStyle(0x8a6a40, 0.8);
-      g.fillCircle(cx + 8, cy - 2, 2);
-      // Child silhouette to the left
-      g.fillStyle(0x3a2a1a, 0.5);
-      g.fillCircle(cx - 24, cy - 12, 4); // head
-      g.fillRect(cx - 26, cy - 8, 4, 14); // body
-    } else if (entryId === 'vision_3') {
-      // Figure at window, back turned
-      g.lineStyle(1, 0x5a4a30, 0.5);
-      g.strokeRect(cx - 16, cy - 20, 32, 32); // window frame
-      g.fillStyle(0xd8d0b8, 0.3);
-      g.fillRect(cx - 14, cy - 18, 28, 28); // window pane
-      // Figure silhouette (back turned)
-      g.fillStyle(0x3a2a1a, 0.6);
-      g.fillCircle(cx, cy - 8, 5); // head
-      g.fillRect(cx - 5, cy - 3, 10, 16); // body
-    } else if (entryId === 'vision_4') {
-      // Three cold lights on dark road
-      g.lineStyle(1, 0x5a4a30, 0.4);
-      g.beginPath(); g.moveTo(cx - 36, cy + 8); g.lineTo(cx + 36, cy + 8); g.strokePath(); // road
-      // Three lights
-      g.fillStyle(0x88aacc, 0.6);
-      g.fillCircle(cx - 14, cy - 4, 4);
-      g.fillCircle(cx, cy - 8, 4);
-      g.fillCircle(cx + 14, cy - 4, 4);
-      // Glow halos
-      g.fillStyle(0x88aacc, 0.15);
-      g.fillCircle(cx - 14, cy - 4, 10);
-      g.fillCircle(cx, cy - 8, 10);
-      g.fillCircle(cx + 14, cy - 4, 10);
-    } else if (entryId === 'vision_5') {
-      // Musical notation fading to one line
-      g.lineStyle(1, 0x5a4a30, 0.5);
-      for (let i = 0; i < 5; i++) {
-        const a = 0.6 - i * 0.1;
-        g.lineStyle(1, 0x5a4a30, a);
-        g.beginPath(); g.moveTo(cx - 30, cy - 16 + i * 6); g.lineTo(cx + 30, cy - 16 + i * 6); g.strokePath();
-      }
-      // Notes fading
-      g.fillStyle(0x5a4a30, 0.5);
-      g.fillCircle(cx - 18, cy - 13, 2); g.fillCircle(cx - 6, cy - 7, 2);
-      g.fillCircle(cx + 8, cy - 1, 2);
-      // One strong line at bottom
-      g.lineStyle(2, 0x5a4a30, 0.9);
-      g.beginPath(); g.moveTo(cx - 30, cy + 14); g.lineTo(cx + 30, cy + 14); g.strokePath();
-      g.fillStyle(0x5a4a30, 0.9);
-      g.fillCircle(cx + 12, cy + 14, 3);
-    } else if (entryId === 'baba_revelation') {
-      // Burnt braid over candle flame
-      g.lineStyle(1, 0x5a4a30, 0.6);
-      // Braid — wavy line
-      g.beginPath();
-      g.moveTo(cx - 16, cy - 16);
-      for (let i = 0; i < 6; i++) g.lineTo(cx - 16 + i * 6, cy - 16 + (i % 2 ? 4 : -4));
-      g.strokePath();
-      // Burn darkening at end
-      g.fillStyle(0x1a0e08, 0.5);
-      g.fillCircle(cx + 14, cy - 14, 4);
-      // Candle
-      g.fillStyle(0xe8dfc0, 0.8);
-      g.fillRect(cx - 2, cy, 4, 14); // wax
-      g.fillStyle(0xffb347, 0.9);
-      g.fillTriangle(cx, cy - 6, cx - 3, cy + 2, cx + 3, cy + 2); // flame
-      g.fillStyle(0xffb347, 0.15);
-      g.fillCircle(cx, cy - 2, 10); // glow
-    } else if (entryId === 'ezra_boots') {
-      // Boot with copper wire at heel
-      g.lineStyle(1, 0x5a4a30, 0.6);
-      g.beginPath();
-      g.moveTo(cx - 10, cy - 14); g.lineTo(cx - 10, cy + 6); g.lineTo(cx + 16, cy + 6);
-      g.lineTo(cx + 16, cy + 2); g.lineTo(cx + 4, cy + 2); g.lineTo(cx + 4, cy - 14);
-      g.closePath(); g.strokePath();
-      g.fillStyle(0x3a2a1a, 0.3);
-      g.fillRect(cx - 10, cy - 14, 14, 20);
-      // Copper wire at heel
-      g.lineStyle(1, 0xc8782a, 0.9);
-      g.beginPath();
-      g.moveTo(cx - 10, cy + 2); g.lineTo(cx - 14, cy + 6); g.lineTo(cx - 10, cy + 6);
-      g.strokePath();
-    } else if (entryId === 'domovoi_watching') {
-      // Chimney smoke forming face
-      g.fillStyle(0x5a4a30, 0.5);
-      g.fillRect(cx - 4, cy + 4, 8, 18); // chimney
-      // Smoke wisps forming face
-      g.fillStyle(0x8a7a5a, 0.25);
-      g.fillCircle(cx, cy - 6, 8);
-      g.fillCircle(cx - 4, cy - 12, 6);
-      g.fillCircle(cx + 4, cy - 14, 5);
-      // Face in smoke
-      g.fillStyle(0x5a4a30, 0.35);
-      g.fillCircle(cx - 3, cy - 10, 1.5); // eye
-      g.fillCircle(cx + 3, cy - 10, 1.5); // eye
-      g.lineStyle(1, 0x5a4a30, 0.25);
-      g.beginPath(); g.moveTo(cx - 2, cy - 5); g.lineTo(cx + 2, cy - 5); g.strokePath(); // mouth
-    } else if (entryId === 'ibbur_rivka') {
-      // Two silhouettes in one body
-      g.fillStyle(0x5a4a30, 0.4);
-      g.fillCircle(cx - 4, cy - 16, 5); // head 1
-      g.fillStyle(0x5a4a30, 0.25);
-      g.fillCircle(cx + 4, cy - 16, 5); // head 2 (ghostly)
-      g.fillStyle(0x5a4a30, 0.35);
-      g.fillRect(cx - 6, cy - 11, 12, 20); // shared body
-      // Hands sorting herbs
-      g.fillStyle(0x5a7a3a, 0.4);
-      g.fillCircle(cx - 10, cy + 4, 3);
-      g.fillCircle(cx + 10, cy + 4, 3);
-      g.fillCircle(cx - 8, cy + 8, 2);
-    } else if (entryId === 'nocnica_cost') {
-      // Peripheral shadow, slightly to one side
-      g.fillStyle(0x5a4a30, 0.15);
-      g.fillCircle(cx + 20, cy - 2, 14); // shadow mass
-      g.fillStyle(0x5a4a30, 0.25);
-      g.fillCircle(cx + 22, cy - 8, 6); // head shape
-      // Watching hand — the mark
-      g.lineStyle(1, 0xc8922a, 0.5);
-      g.beginPath(); g.moveTo(cx - 10, cy + 6); g.lineTo(cx - 10, cy - 4); g.strokePath();
-      g.fillStyle(0xc8922a, 0.3);
-      g.fillCircle(cx - 10, cy, 3);
-    } else if (entryId === 'observe_idol') {
-      // Idol face, eyes open
-      g.fillStyle(0x5a4a30, 0.7);
-      g.fillRect(cx - 5, cy - 20, 10, 24); // body
-      g.fillCircle(cx, cy - 24, 6); // head
-      // Eyes open — amber
-      g.fillStyle(0xc8922a, 0.9);
-      g.fillRect(cx - 4, cy - 25, 3, 2);
-      g.fillRect(cx + 1, cy - 25, 3, 2);
-    } else if (entryId === 'observe_board') {
-      // Window with one new plank
-      g.lineStyle(1, 0x5a4a30, 0.5);
-      g.strokeRect(cx - 14, cy - 14, 28, 22);
-      // Old planks
-      g.fillStyle(0x5a4a30, 0.3);
-      g.fillRect(cx - 12, cy - 12, 24, 4);
-      g.fillRect(cx - 12, cy - 4, 24, 4);
-      g.fillRect(cx - 12, cy + 4, 24, 4);
-      // One new plank — lighter
-      g.fillStyle(0xa08860, 0.5);
-      g.fillRect(cx - 12, cy - 4, 24, 4);
-    } else if (entryId === 'observe_firefly') {
-      // Jar with one brighter dot
-      g.lineStyle(1, 0x5a4a30, 0.5);
-      g.strokeRect(cx - 8, cy - 16, 16, 26); // jar body
-      g.strokeRect(cx - 6, cy - 18, 12, 4); // jar lid
-      // Fireflies — dim
-      g.fillStyle(0xc8a848, 0.3);
-      g.fillCircle(cx - 3, cy - 6, 2);
-      g.fillCircle(cx + 4, cy + 2, 2);
-      g.fillCircle(cx - 1, cy + 6, 2);
-      // One brighter — matches mark
-      g.fillStyle(0xffb347, 0.9);
-      g.fillCircle(cx + 2, cy - 2, 2);
-      g.fillStyle(0xffb347, 0.2);
-      g.fillCircle(cx + 2, cy - 2, 6);
-    } else if (entryId === 'observe_drawing') {
-      // The covered frame — cloth corner lifted, the hand beneath
-      g.lineStyle(1, 0x5a4a30, 0.6);
-      g.strokeRect(cx - 14, cy - 18, 28, 32);
-      g.fillStyle(0xd8d0b0, 0.5);
-      g.fillTriangle(cx - 14, cy - 18, cx + 6, cy - 18, cx - 14, cy + 2); // cloth
-      // The drawn hand
-      g.lineStyle(1, 0x3a2a1a, 0.7);
-      g.beginPath(); g.moveTo(cx + 2, cy + 8); g.lineTo(cx + 2, cy - 4); g.strokePath();
-      g.beginPath(); g.moveTo(cx - 2, cy + 2); g.lineTo(cx - 2, cy - 6); g.strokePath();
-      g.beginPath(); g.moveTo(cx + 6, cy + 2); g.lineTo(cx + 6, cy - 6); g.strokePath();
-      // The mark on the palm — the only warm thing in the frame
-      g.fillStyle(0xc8922a, 0.9);
-      g.fillCircle(cx + 2, cy + 4, 2);
-      g.fillStyle(0xc8922a, 0.25);
-      g.fillCircle(cx + 2, cy + 4, 5);
-    } else if (entryId === 'doc_rivka') {
-      // Regency seal, cracked
-      g.lineStyle(1, 0x5a4a30, 0.5);
-      g.strokeCircle(cx, cy - 4, 14);
-      g.strokeCircle(cx, cy - 4, 10);
-      // Seal letter
-      g.fillStyle(0x5a4a30, 0.6);
-      g.fillRect(cx - 3, cy - 10, 6, 12);
-      // Crack
-      g.lineStyle(1, 0x8a6a40, 0.7);
-      g.beginPath();
-      g.moveTo(cx - 8, cy - 14); g.lineTo(cx + 2, cy - 4); g.lineTo(cx + 10, cy + 6);
-      g.strokePath();
-    } else if (entryId === 'ritual_roads') {
-      // Five roads straightening, viewed from above
-      g.fillStyle(0x5a4a30, 0.4);
-      g.fillCircle(cx, cy, 4); // center
-      const angles = [-90, -36, 36, 108, 180];
-      for (const a of angles) {
-        const rad = a * Math.PI / 180;
-        g.lineStyle(2, 0x5a4a30, 0.6);
-        g.beginPath();
-        g.moveTo(cx, cy);
-        g.lineTo(cx + Math.cos(rad) * 26, cy + Math.sin(rad) * 26);
-        g.strokePath();
-      }
-      // Thread knots at midpoints
-      g.fillStyle(0x4a5a7a, 0.7);
-      for (const a of angles) {
-        const rad = a * Math.PI / 180;
-        g.fillCircle(cx + Math.cos(rad) * 13, cy + Math.sin(rad) * 13, 2);
-      }
-    }
-
-    container.add(g);
-    this._journalRightItems.push(g);
-    return g;
+  // The traveller's own drawings: ink and wash on the page, one colour each.
+  // Returns the height taken. They are drawn at whole sizes where there is
+  // room, and smaller on small screens.
+  _drawJournalIllustration(container, cx, top, entryId, room) {
+    const i = JOURNAL_PICTURES.indexOf(entryId);
+    if (i < 0 || room < 48 || !this.textures.exists('journal_pics')) return 0;
+    const PW = 316, PH = 176;
+    let k = Math.min((this._journalRightW - 36) / PW, room / PH);
+    if (k >= 1) k = Math.min(Math.floor(k), 3);
+    this.textures.get('journal_pics').setFilter(k < 1
+      ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
+    const im = this.add.image(Math.round(cx - PW * k / 2), Math.round(top), 'journal_pics', i)
+      .setOrigin(0, 0).setScale(k);
+    container.add(im);
+    this._journalRightItems.push(im);
+    return Math.round(PH * k);
   },
   // ── "Carried" — the player's possessions, bottom of the left page ──
   _buildJournalCarried(container) {

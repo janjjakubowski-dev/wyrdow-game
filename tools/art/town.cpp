@@ -146,7 +146,8 @@ static void candle(V p,V c,F h,F&d,int&m){V q=p-c;U1(sdCyl(q-V(0,0,.012f),.075f,
 static void mug(V p,V c,F&d,int&m){V q=p-c;F r=hypotf(q.x,q.y);U1(fmaxf(fabsf(r-.05f)-.012f,fabsf(q.z-.06f)-.06f),M_COPPER,d,m);U1(fmaxf(r-.05f,fabsf(q.z-.03f)-.03f),M_DARK,d,m);}
 static void barrel(V p,V c,F r,F h,F&d,int&m){V q=p-c;U1(sdCyl(q-V(0,0,h),r*(1+.12f*cosf((q.z-h)/h*1.3f)),h),M_PLANK,d,m);for(int i=0;i<2;i++)U1(sdCyl(q-V(0,0,h*(i?1.5f:.5f)),r*1.11f+.012f,.022f),M_IRON,d,m);}
 static F wyrMap(V p,U g,int&m);static F babaRoom(V p,U g,int&m);
-static F roomMap(V p,U g,int&m){F d=1e3;m=0;if(ROOM==20)return wyrMap(p,g,m);if(ROOM==4)return babaRoom(p,g,m);
+static F jouMap(V p,int&m);static bool jouMat(int m,V p,V n,F n1,F n2,Mat&M);static void jouSetup();static F visMap(V p,int&m);static bool visMat(int m,V p,V n,F n1,F n2,Mat&M);static void visSetup();
+static F roomMap(V p,U g,int&m){F d=1e3;m=0;if(ROOM>=51)return jouMap(p,m);if(ROOM>=31&&ROOM<=39)return visMap(p,m);if(ROOM==20)return wyrMap(p,g,m);if(ROOM==4)return babaRoom(p,g,m);
  if(ROOM==9){ // the road between the towns: u runs across the picture, s toward us
   V q=p-V(12,12,0);F u=(q.x-q.y)*.70711f,s=(q.x+q.y)*.70711f;int id;
   if(p.z>.5f)d=p.z-.4f;else{F n=vnoise(V(u*.8f,s*.8f,3))-.5f;F rd=fabsf(s+.25f*n)-.95f;F h=.16f*(fbm(V(p.x*.5f,p.y*.5f,1),3)-.5f)+.04f*(vnoise(V(p.x*4,p.y*4,2))-.5f);if(rd<.4f){F k=smooth(.3f,-.1f,rd);h=mixf(h,h*.4f-.07f,k);h-=.05f*k*(expf(-fabsf(s-.38f)*9)+expf(-fabsf(s+.40f)*9));h+=.03f*k*(vnoise(V(p.x*8,p.y*8,5))-.5f);}d=(p.z-h)*.8f;m=M_GROUND;}
@@ -328,6 +329,7 @@ static V tone(V a,V b,F t){return mixv(a,b,sat(t));}
 static bool wyrMat(int m,V p,V n,F n1,F n2,Mat&M);static Mat wyrGround(V p,V n,F n1,F n2);
 Mat material(int m,V p,V n){Mat M;F n1=fbm(p*2.3f,4),n2=vnoise(p*11.f),n3=vnoise(p*V(3,3,3)+V(9,1,4));
  auto wood=[&](unsigned c0,unsigned c1,F along){F g=vnoise(V(along*2.2f,(p.x+p.y)*0+p.z*22,(p.x-p.y)*3));return tone(hex(c0),hex(c1),.25f+.5f*g+.35f*(n2-.5f));};
+ if(m>=560){jouMat(m,p,n,n1,n2,M);return M;}if(m>=500){visMat(m,p,n,n1,n2,M);return M;}
  if(m>=200){wyrMat(m,p,n,n1,n2,M);return M;}
  switch(m){
  case M_GROUND:if(ROOM==20)return wyrGround(p,n,n1,n2);{F x=p.x,y=p.y,rd=9,ln=9,st=9,rut=0;
@@ -425,7 +427,9 @@ Mat material(int m,V p,V n){Mat M;F n1=fbm(p*2.3f,4),n2=vnoise(p*11.f),n3=vnoise
 static void lamp(F x,F y,F z,F r,V c){LIGHTS.push_back({V(x,y,z),c,r});}
 #include "wyrdow.inc"
 static void dummy(){}
-int tagOf(int m,V p){if(EYE&&m==M_GROUND){F r=fminf(wroad(p.x,p.y),wpath(p.x,p.y));if(p.y>18&&wmarsh(p.x,p.y)<0)return 302;return r<.02f||hypotf(p.x-11.5f,p.y-11.5f)<2.35f?301:300;}return m;}
+#include "vision.inc"
+#include "journal.inc"
+int tagOf(int m,V p){if(m==Q_TURF)return 300;if(m==Q_ROAD)return 301;if(EYE&&m==M_GROUND){F r=fminf(wroad(p.x,p.y),wpath(p.x,p.y));if(p.y>18&&wmarsh(p.x,p.y)<0)return 302;return r<.02f||hypotf(p.x-11.5f,p.y-11.5f)<2.35f?301:300;}return m;}
 int main(int c,char**v){ // out x0 y0 w h ss zmax vis occ [open] [aleph]
  U all=0;for(int i=0;i<G_N;i++)all|=B(i);all&=~(B(G_HEROREF)|B(G_TREE1)|B(G_TREE2)|B(G_TREE3));
  auto grp=[&](const char*s)->U{if(!strcmp(s,"all"))return all;if(!strncmp(s,"all-",4)){U r=all;char b[400];strcpy(b,s+4);for(char*t=strtok(b,",");t;t=strtok(0,","))r&=~B(atoi(t));return r;}U r=0;char b[400];strcpy(b,s);for(char*t=strtok(b,",");t;t=strtok(0,","))r|=B(atoi(t));return r;};
@@ -436,6 +440,8 @@ TEAR=c>12?atof(v[12]):1;
   if(ROOM==20){all=0;for(int i=0;i<W_N;i++)all|=B(i);U spr=B(W_DEAD1)|B(W_DEAD2)|B(W_BIRCH1)|B(W_BIRCH2)|B(W_BIRCH3)|B(W_PINE1)|B(W_PINE2)|B(W_KNOT0)|B(W_KNOT1);all&=~spr;VIS=grp(v[8]);OCC=grp(v[9]);wyrSetup(all);}
   if(ROOM==21||ROOM==22){int R=ROOM;ROOM=20;all=0;for(int i=0;i<W_N;i++)all|=B(i);U spr=B(W_DEAD1)|B(W_DEAD2)|B(W_BIRCH1)|B(W_BIRCH2)|B(W_BIRCH3)|B(W_PINE1)|B(W_PINE2)|B(W_KNOT0)|B(W_KNOT1)|B(W_STAR)|B(W_SEAT)|B(W_LINE);all&=~spr;VIS=OCC=all;EYE=R;VIS=grp(v[8]);OCC=grp(v[9]);wyrSetup(all);
    F E[9]={0};{char b[200];strcpy(b,getenv("CAM"));int i=0;for(char*t=strtok(b,",");t&&i<9;t=strtok(0,","))E[i++]=atof(t);}lookAt(V(E[0],E[1],E[2]),V(E[3],E[4],E[5]),E[6]);if(getenv("SUN")){F a,b,c;sscanf(getenv("SUN"),"%f,%f,%f",&a,&b,&c);MOON=norm(V(a,b,c));}
+   if(getenv("PROJ")){F x,y,z;while(scanf("%f %f %f",&x,&y,&z)==3){V v=V(x,y,z)-CO;F k=dot(v,CF);printf("%.1f %.1f %.2f\n",dot(v,CR)*CFL/k,-dot(v,CU)*CFL/k,k);}return 0;}}
+  if(ROOM>=31){VIS=OCC=1;SPR=ROOM==37;if(ROOM>=51)jouSetup();else visSetup();F E[9]={0};{char b[200];strcpy(b,getenv("CAM"));int i=0;for(char*t=strtok(b,",");t&&i<9;t=strtok(0,","))E[i++]=atof(t);}lookAt(V(E[0],E[1],E[2]),V(E[3],E[4],E[5]),E[6]);if(getenv("SUN")){F a,b,c;sscanf(getenv("SUN"),"%f,%f,%f",&a,&b,&c);MOON=norm(V(a,b,c));}
    if(getenv("PROJ")){F x,y,z;while(scanf("%f %f %f",&x,&y,&z)==3){V v=V(x,y,z)-CO;F k=dot(v,CF);printf("%.1f %.1f %.2f\n",dot(v,CR)*CFL/k,-dot(v,CU)*CFL/k,k);}return 0;}}
   if(ROOM==9){auto W2=[&](F u,F s){return V(12+(s+u)*.70711f,12+(s-u)*.70711f,0);};for(int i=0;i<430;i++){F u=-16.5f+33*hash1(i,1,5),s=-13+10.9f*hash1(i,2,5);if(s>-2.0f)continue;if(hypotf(u-7.0f,s+4.0f)<1.7f)continue;if(fabsf(u-6.6f)<.9f&&s>-4&&s<-1)continue;V w=W2(u,s);bool ok=true;for(auto&t:TR)if(hypotf(t.x-w.x,t.y-w.y)<.80f)ok=false;if(ok)addTree(w.x,w.y,2.5f+1.7f*hash1(i,3,5),.62f+.26f*hash1(i,4,5),i);}
    for(int i=0;i<150;i++){F u=-16+32*hash1(i,1,6),s=-2.6f+6.0f*hash1(i,2,6);if(fabsf(s)<1.25f)continue;V w=W2(u,s);F h=hash1(i,3,6);addS(w.x,w.y,h<.35f?.07f+.12f*hash1(i,4,6):.12f+.08f*hash1(i,4,6),h<.35f?0:h<.45f?1:3);}
@@ -465,4 +471,5 @@ TEAR=c>12?atof(v[12]):1;
  lamp(16.3f,4.5f,3.8f,1.9f,W*1.2f);lamp(19.75f,4.85f,3.6f,1.4f,W*.9f);lamp(17.3f,9.75f,.6f,1.6f,W*1.1f);lamp(15.1f,2.2f,7.3f,2.2f,W);
  if(OPEN>0){V e=HW(V(EX,4.9f,EZ));lamp(e.x,e.y,e.z,3.6f,V(1.9f,.90f,.22f)*OPEN);e=HW(V(EX,6.4f,3.6f));lamp(e.x,e.y,e.z,4.6f,V(1.1f,.50f,.12f)*OPEN);}
  if(ALEPH>0){V e=HW(V(CX+1.1f,4.7f,6.7f));lamp(e.x,e.y,e.z,2.2f,V(1.3f,.62f,.15f)*ALEPH);}
+ if(getenv("CAM")){F E[9]={0};sscanf(getenv("CAM"),"%f,%f,%f,%f,%f,%f,%f",E,E+1,E+2,E+3,E+4,E+5,E+6);lookAt(V(E[0],E[1],E[2]),V(E[3],E[4],E[5]),E[6]);if(getenv("SUN")){F a,b,c;sscanf(getenv("SUN"),"%f,%f,%f",&a,&b,&c);MOON=norm(V(a,b,c));}}
  render(v[1],atoi(v[2]),atoi(v[3]),atoi(v[4]),atoi(v[5]),atoi(v[6]),atof(v[7]));}

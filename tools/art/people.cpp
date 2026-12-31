@@ -190,7 +190,7 @@ static Mat material0(int m,V w,V n){const Look&L=LK[CHR];Mat M;F S=L.h;V p((w.x*
 int main(int c,char**v){ // out ss : every character, 8 directions, 22 frames
  if(getenv("VIEWP")){ // one figure, seen by the eye-level camera: px,py,facing x,facing y,character,mode,phase | camera as in town.cpp
   F E[8]={0},Q[7]={0};auto rd=[](const char*n,F*o,int k){char b[200];strcpy(b,getenv(n));int i=0;for(char*t=strtok(b,",");t&&i<k;t=strtok(0,","))o[i++]=atof(t);};rd("CAM",E,7);rd("VIEWP",Q,7);V at(Q[0],Q[1],0);
-  lookAt(V(E[0],E[1],E[2])-at,V(E[3],E[4],E[5])-at,E[6]);FARZ=30;if(getenv("SUN")){F a[3];rd("SUN",a,3);MOON=norm(V(a[0],a[1],a[2]));}CHR=(int)Q[4];MODE=(int)Q[5];PH=Q[6];F l=hypotf(Q[2],Q[3]);CA=Q[2]/l;SA=Q[3]/l;pose();SPR=true;
+  lookAt(V(E[0],E[1],E[2])-at,V(E[3],E[4],E[5])-at,E[6]);FARZ=30;if(getenv("SUN")){F a[3];rd("SUN",a,3);MOON=norm(V(a[0],a[1],a[2]));}CHR=(int)Q[4];MODE=(int)Q[5];PH=Q[6];F l=hypotf(Q[2],Q[3]);CA=Q[2]/l;SA=Q[3]/l;pose();SPR=false;
   V Fi(2.6f,.95f,.25f);LIGHTS.push_back({V(12.55f,10.45f,1.15f)-at,Fi*1.3f,9});LIGHTS.push_back({V(10.45f,12.55f,1.15f)-at,Fi*1.3f,9});V h=PO.haR;LIGHTS.push_back({V((h.x*CA-h.y*SA),h.x*SA+h.y*CA,h.z),V(2.2f,1.05f,.25f),.55f});
   render(v[1],atoi(v[2]),atoi(v[3]),atoi(v[4]),atoi(v[5]),atoi(v[6]),2);return 0;}
  int ss=atoi(v[2]);const int FW=48,FH=60;int one=c>3?atoi(v[3]):-1;struct Fr{int mode;F ph;};std::vector<Fr> fr;for(int i=0;i<2;i++)fr.push_back({0,(F)(i?-1.57f:1.57f)});for(int i=0;i<8;i++)fr.push_back({1,i*6.28318f/8});for(int i=0;i<4;i++)fr.push_back({2,i*6.28318f/4+.4f});for(int i=0;i<4;i++)fr.push_back({3,i*6.28318f/4+.2f});if(one>=BABA)for(int i=0;i<4;i++)fr.push_back({4,i*6.28318f/4+.3f});

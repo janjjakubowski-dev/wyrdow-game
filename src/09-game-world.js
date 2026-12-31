@@ -1535,23 +1535,27 @@ Object.assign(GameScene.prototype, {
     }
     const g = this._weatherGfx;
     g.clear();
-    if (this.town && this.town.isInterior) return; // weather stays outside
+    // Weather stays outside, and noon has none
+    const outside = !(this.town && this.town.isInterior) && !this._poludnicaHush;
+    if (this._mistIms) this._mistIms.forEach((m) => m.setVisible(outside && w === 'mist'));
+    if (!outside) return;
 
     if (w === 'mist') {
       // Two soft bands drifting across the screen, wrapping
       this._mistShift = (this._mistShift + delta * 0.008) % (cam.width + 600);
-      const bands = [
-        { y: cam.height * 0.38, h: 60, a: 0.07, off: 0 },
-        { y: cam.height * 0.62, h: 90, a: 0.10, off: cam.width * 0.55 },
-      ];
-      for (const b of bands) {
-        const x = ((this._mistShift + b.off) % (cam.width + 600)) - 300;
-        g.fillStyle(0xc8ccd4, b.a);
-        g.fillEllipse(x, b.y, 700, b.h);
-        g.fillEllipse(x + 420, b.y + 24, 520, b.h * 0.7);
-        g.fillStyle(0xc8ccd4, b.a * 0.6);
-        g.fillEllipse(x - 380, b.y - 16, 480, b.h * 0.8);
+      if (!this._mistIms) {
+        this._makeRadialTexture('mist_grad', [
+          [0, 'rgba(255,255,255,0.40)'], [0.5, 'rgba(255,255,255,0.17)'], [1, 'rgba(255,255,255,0)'],
+        ]);
+        this._mistIms = Array.from({ length: 6 }, () =>
+          this.add.image(0, 0, 'mist_grad').setScrollFactor(0).setDepth(998).setTint(0xc8ccd4));
       }
+      [[0.38, 60, 0.30, 0], [0.62, 90, 0.42, 0.55]].forEach(([y, h, al, off], i) => {
+        const x = ((this._mistShift + cam.width * off) % (cam.width + 600)) - 300, m = this._mistIms;
+        m[i * 3].setPosition(x, cam.height * y).setDisplaySize(900, h * 2).setAlpha(al);
+        m[i * 3 + 1].setPosition(x + 420, cam.height * y + 24).setDisplaySize(700, h * 1.5).setAlpha(al);
+        m[i * 3 + 2].setPosition(x - 380, cam.height * y - 16).setDisplaySize(640, h * 1.7).setAlpha(al * 0.6);
+      });
     } else if (w === 'drizzle') {
       // Fine rain, drifting slightly with the world's wind
       if (this._drops.length === 0) {

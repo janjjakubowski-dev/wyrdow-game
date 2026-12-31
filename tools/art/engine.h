@@ -51,8 +51,8 @@ static Px trace(F sx,F sy,F zmax){
  Mat M=material(m,p,n);F ao=0;{F w=1,W=0;for(int i=1;i<=5;i++){F h=.025f*i*i+.03f;int j;F q=map(p+n*h,OCC,j);ao+=w*sat(q/h);W+=w;w*=.8f;}ao/=W;ao=sat(mixf(-.2f,1,ao));}
  F nl=dot(n,MOON);F sh=nl>0?softShadow(p+n*.025f,MOON,9):0;
  r.sk=M.a*((.5f+.5f*n.z)*ao);r.gd=M.a*((.5f-.5f*n.z)*ao);r.mo=M.a*(sat(nl)*sh);
- if(M.gloss>0){V hv=norm(MOON+VIEW);F g=powf(sat(dot(n,hv)),18)*M.gloss;r.mo=r.mo+V(1,1,1)*(g*sh);}
- for(auto&L:LIGHTS){V v=L.p-p;F q=len(v);if(q>L.r)continue;V u=v*(1/fmaxf(q,.01f));F nd=sat(dot(n,u)*.7f+.3f);F at=1-q/L.r;at*=at;r.lp=r.lp+M.a*L.c*(nd*at*mixf(.35f,1,ao));}
+ if(M.gloss>0){V hv=norm(MOON+(PERSP?d*-1:VIEW));F g=powf(sat(dot(n,hv)),18)*M.gloss;r.mo=r.mo+V(1,1,1)*(g*sh);}
+ for(auto&L:LIGHTS){V v=L.p-p;F q=len(v);if(q>L.r)continue;V u=v*(1/fmaxf(q,.01f));F nd=sat(dot(n,u)*.7f+.3f);F at=1-q/L.r;at*=at;r.lp=r.lp+M.a*L.c*(nd*at*mixf(.35f,1,ao));if(PERSP&&M.gloss>1.5f){F sp=powf(sat(dot(n,norm(u-d))),34)*M.gloss*.45f*at;r.lp=r.lp+L.c*sp;}}
  r.em=M.e;r.a=1;r.d=PERSP?-6*logf(fmaxf(t,.01f)):dot(p,VIEW);r.n=n;r.m=PERSP?tagOf(m,p):m;return r;}
 static const int CH=21;
 static void render(const char*out,int x0,int y0,int w,int h,int ss,F zmax){
