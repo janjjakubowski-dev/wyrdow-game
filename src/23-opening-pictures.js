@@ -5,7 +5,7 @@
 // road, the first sight of the village from the west road, where the player
 // wakes. Same village, same renderer as the towns (tools/art/opening.py).
 // All positions below are in painted pixels of a 900 x 420 picture.
-const OPENING_FILES = ['title', 'dawn', 'lights', 'land', 'earth', 'blades0', 'blades1', 'blades2', 'beetle', 'hands0', 'hands4'];
+const OPENING_FILES = ['title', 'traveller', 'dawn', 'lights', 'land', 'earth', 'blades0', 'blades1', 'blades2', 'beetle', 'hands0', 'hands4'];
 function preloadOpening(scene) {
   OPENING_FILES.forEach((k) => { if (!scene.textures.exists('op_' + k)) scene.load.image('op_' + k, 'assets/opening/' + k + '.png'); });
   if (!scene.cache.json.exists('opening')) scene.load.json('opening', 'assets/opening/opening.json');

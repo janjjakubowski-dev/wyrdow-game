@@ -12,13 +12,13 @@ not need this folder to run; it is here so that a picture can be changed later.
    contours, light in steps. Colours of day and night are set there.
    `view.py` holds the eye-level camera, the skies and the grass of the title
    and of the first sight of the village; `wake.cpp` is the ground you wake on,
-   the beetle and the two hands.
+   the beetle and the two hands; `traveller.cpp` is the figure on the title.
 3. The other Python files cut the result into layers and copy it to `assets`.
 
 Needs `g++`, Python 3, `numpy`, `scipy` and `Pillow`. Run from this folder:
 
     mkdir -p out pack
-    for p in town people animals portrait wake; do
+    for p in town people animals portrait traveller wake; do
       g++ -O3 -march=native -ffast-math -fopenmp -o $p $p.cpp; done
 
     # Wyrdów            (3 = final quality, 1 = quick look)

@@ -59,6 +59,11 @@ class MainMenuScene extends Phaser.Scene {
     const st = this._stage = makeStage(this, -20, 0.6);
     st.picture('title');
     const art = st.art.title;
+    // Six drawings of him: the wind is in his hair and in his coat
+    const [tx, ty, tx2, ty2] = art.traveller, tw = tx2 - tx;
+    this._traveller = st.picture('traveller', tx, ty);
+    for (let i = 0; i < 6; i++) if (!this._traveller.texture.has('w' + i)) this._traveller.texture.add('w' + i, 0, i * tw * 2, 0, tw * 2, (ty2 - ty) * 2);
+    this._traveller.setFrame('w0');
     const near = (d) => 10 / d;                         // size falls with distance
     this._smoke = art.smoke.map(([x, y, d], i) => ({ x, y, s: near(d) * 1.1, dx: i ? -1 : 1 }));
     this._smokeGfx = st.brush();
@@ -68,7 +73,7 @@ class MainMenuScene extends Phaser.Scene {
       ...art.flames.map(([x, y, d]) => st.glow(x, y - 8, 46 * near(d), 0.60)),
     ];
     // Something in the traveller's right hand is not quite dark
-    this._rune = st.glow(272, 352, 15, 0.42);
+    this._rune = st.glow(art.rune[0], art.rune[1], 17, 0.42);
     this._flames = art.flames.map(([x, y, d]) => ({ x, y: y + 2, s: 2.5 * near(d) }));
     this._flameGfx = st.brush();
     this._eyes = art.eyes;
@@ -667,7 +672,8 @@ class MainMenuScene extends Phaser.Scene {
     this._t0 += delta;
     const t = this._t0, v = this._stage.view;
     for (const im of this._glows) im.setAlpha(im._base * (0.86 + 0.14 * Math.sin(t * 0.0034 + im._ph)));
-    this._rune.setAlpha(0.20 + 0.26 * Math.max(0, Math.sin(t * 0.0012)));
+    this._rune.setAlpha(0.22 + 0.34 * Math.max(0, Math.sin(t * 0.0012)));
+    this._traveller.setFrame('w' + Math.floor(t / 210) % 6);
 
     // Fire, and the idol's open eyes. Once in a while the idol blinks.
     // Nobody is ever sure.

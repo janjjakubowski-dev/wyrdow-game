@@ -21,7 +21,10 @@ def pal8(im,name):
 h=W.h_
 # ── title ────────────────────────────────────────────────────────────
 s,a,S,fig,B,hz=W.compose('menu');full=np.where(a[...,None],s,S);sk=W.quant(S,dither=.040);im=W.quant(full);im[~a]=sk[~a]
-f=W.quant(fig[0]);im[fig[1]]=f[fig[1]];pal8(im,'title.png');Image.fromarray(im).save('out/menu_t.png')
+fm=np.any([g for _,g in fig],0);ys,xs=np.nonzero(fm);bx=[int(xs.min())-1,int(ys.min())-1,int(xs.max())+2,min(HH,int(ys.max())+2)];sheet=[]
+for q,g in fig:                                    # the same piece of the picture, with the wind in his hair and coat
+    z=im.copy();qq=W.quant(q);z[g]=qq[g];sheet.append(z[bx[1]:bx[3],bx[0]:bx[2]])
+im[bx[1]:bx[3],bx[0]:bx[2]]=sheet[0];pal8(np.concatenate(sheet,1),'traveller.png');pal8(im,'title.png');Image.fromarray(im).save('out/menu_t.png')
 # ── first sight: land without its sky ────────────────────────────────
 s,a,S,_,B,hzf=W.compose('field');g=np.broadcast_to(np.arange(HH)[:,None]>=hzf-1,a.shape)
 fo=W.forest(np.full((HH,WW,3),-1.),hzf,h('5e5672'),11,20,hzf+2,4);fo=W.forest(fo,hzf,h('3c4060'),15,29,hzf+5,6);fm=fo[...,0]>=0
@@ -89,8 +92,11 @@ for i in (0,4):pal8(fr[i],f'hands{i}.png')      # the game fades between asleep 
 Image.fromarray(fr[3]).save('out/hands_t.png')
 # ── where the living things go ───────────────────────────────────────
 pr=lambda n,p:[[round(x,1),round(y,1),round(d,2)] for x,y,d in W.project(n,p)]
+def hand():
+    fx,fy,a,b=[float(q) for q in W.V['menu']['FIG'].split(',')];l=(a*a+b*b)**.5;a/=l;b/=l;h_=(.124,.066,.458)
+    return (fx+(h_[1]*a-h_[0]*b)*1.07,fy+(h_[0]*a+h_[1]*b)*1.07,h_[2]*1.07)
 CH=[(5.73,5.7,3.24),(16.70,5.8,3.34),(16.38,9.66,3.22),(18.13,15.62,3.64)]
-bw,bh=int(bw),int(bh);meta=dict(w=WW,h=HH,title=dict(eyes=pr('menu',[(11.405,11.6,2.63),(11.595,11.6,2.63)]),flames=pr('menu',[(10.45,12.55,.80),(12.55,10.45,.80)]),smoke=pr('menu',CH[:3]),windows=pr('menu',[(7.25,7,.9),(16.55,10.95,.76),(17.4,7.95,.8)]),idol=pr('menu',[(11.5,11.5,1.6)])[0],rune=pr('menu',[(10.27,17.60,.42)])[0]),
+bw,bh=int(bw),int(bh);meta=dict(w=WW,h=HH,title=dict(eyes=pr('menu',[(11.405,11.6,2.63),(11.595,11.6,2.63)]),flames=pr('menu',[(10.45,12.55,.80),(12.55,10.45,.80)]),smoke=pr('menu',CH[:3]),windows=pr('menu',[(7.25,7,.9),(16.55,10.95,.76),(17.4,7.95,.8)]),idol=pr('menu',[(11.5,11.5,1.6)])[0],traveller=bx,rune=pr('menu',[hand()])[0]),
  land=dict(smoke=pr('field',CH),windows=pr('field',[(5.0,6,.86),(4,16,.8),(16,10.15,.84)]),flames=pr('field',[(10.45,12.55,.80),(12.55,10.45,.80)]),idol=pr('field',[(11.5,11.5,1.6)])[0]),
  earth=dict(beetle=[bw,bh],tips=[[round(float(x)),round(float(y))] for x,y in tips if 30<y<HH-20][:14]),hands=dict(w=740,h=420,rune=None))
 json.dump(meta,open(OUT+'opening.json','w'),separators=(',',':'));print(json.dumps(meta)[:900]);print(sum(os.path.getsize(OUT+f) for f in os.listdir(OUT))//1024,'KB')

@@ -8,17 +8,21 @@ h_=lambda c:np.array([int(c[i:i+2],16) for i in (0,2,4)],float)
 SKYR=['07060f','0c0a1a','131028','1c1638','291d49','3a2658','502f64','6d3c6a','8e4a66','b05f5a','cf7f4e','e6a552','f4cb7a','fbe6ae']
 SKYB=['070a14','0b101f','111a2e','19263f','243452','344463','4b5570','686577','8a7373','ac8068','cb9560','e4b066','f3cf8c','fae8bd']
 PALV=np.vstack([P.WPAL,[h_(c) for c in SKYR],[h_(c) for c in SKYB]])
-V={'menu':dict(ROOM='21',CAM='11.5,21.9,1.75,11.5,11.5,1.28,575',SUN='-.35,.75,.62',FIG='10.02,17.55,.30,-1,0,0,1.57'),
+V={'menu':dict(ROOM='21',CAM='11.5,21.9,1.75,11.5,11.5,1.28,575',SUN='-.35,.75,.62',FIG='10.06,17.52,.36,-1'),
    'field':dict(ROOM='22',CAM='-9.5,11.35,1.55,11.5,11.45,1.18,620',SUN='.8,-.3,.35')}
 SKIP={'menu':[12,13,17],'field':[13,17]}      # W_WELL, W_SIGN, W_STOOL would stand in the way
 G={'menu':dict(sky=(.170,.165,.300),gnd=(.06,.05,.07),moon=(.62,.60,.86),lamp=1.42,em=1.05,exp=1.22),
    'field':dict(sky=(.230,.245,.390),gnd=(.09,.07,.09),moon=(1.35,.74,.40),lamp=1.25,em=1.0,exp=1.12)}
 FOG={'menu':(34.,h_('3a2a58')),'field':(38.,h_('6a5a74'))}
+WINDS=6;FIGG=dict(sky=(.185,.175,.270),gnd=(.07,.06,.07),moon=(.74,.70,.80),lamp=1.85,em=1.05,exp=1.24)
 def shoot(n,ss):
     v=dict(V[n]);fig=v.pop('FIG',None);env={**os.environ,**v};a=[str(-W//2),str(-H//2),str(W),str(H),str(ss)]
     sk='all-'+','.join(str(i) for i in SKIP[n])
     subprocess.run(['./town',f'out/{n}.bin',*a,'5',sk,sk],env=env,check=True)
-    if fig: subprocess.run(['./people',f'out/{n}_fig.bin',*a],env={**env,'VIEWP':fig},check=True)
+    if fig:figure(n,ss)
+def figure(n,ss):
+        v=dict(V[n]);fig=v.pop('FIG');env={**os.environ,**v}
+        for i in range(WINDS): subprocess.run(['./traveller',f'out/{n}_fig{i}.bin','-280','-10','200','230',str(ss+1)],env={**env,'TRAV':fig+',%.3f'%(i*6.28318/WINDS)},check=True)
 def project(n,pts):
     v=dict(V[n]);v.pop('FIG',None);r=subprocess.run(['./town','x','0','0','1','1','1','5','all','all'],input='\n'.join('%f %f %f'%tuple(p) for p in pts)+'\n',env={**os.environ,**v,'PROJ':'1'},capture_output=True,text=True).stdout
     return [(float(a)+W/2,float(b)+H/2,float(c)) for a,b,c in (l.split() for l in r.strip().split('\n'))]
@@ -96,13 +100,33 @@ def compose(n):
     S=sky(n,hz)
     if n=='menu':S=forest(S,hz,h_('2c1f49'),13,30,hz+2,3);S=forest(S,hz,h_('1b1432'),17,40,hz+5,9)
     else:S=forest(S,hz,h_('5e5672'),11,20,hz+2,4);S=forest(S,hz,h_('3c4060'),15,29,hz+5,6)
-    rng=np.random.default_rng(11);s=grass(s,B,n,rng);fig=None
-    if os.path.exists(f'out/{n}_fig.bin') and 'FIG' in V[n]:
-        Q,_,_=P.load(f'out/{n}_fig.bin');fa=Q[...,15]>=.5;fs=tone(Q,G[n])*contours(Q,.30)[...,None];fig=(fs,fa)
+    rng=np.random.default_rng(11);fig=None
+    if 'FIG' in V[n] and os.path.exists(f'out/{n}_fig0.bin'):
+        fig=[]
+        for i in range(WINDS):
+            Q,x0,y0=P.load(f'out/{n}_fig{i}.bin');fa=np.zeros((H,W),bool);fs=np.zeros((H,W,3));yy=slice(y0+H//2,min(H,y0+H//2+Q.shape[0]));xx=slice(x0+W//2,x0+W//2+Q.shape[1]);Q=Q[:yy.stop-yy.start]
+            fa[yy,xx]=Q[...,15]>=.5;fs[yy,xx]=tone(Q,FIGG)*contours(Q,.30,.36)[...,None];fig.append((fs,fa))
+        # where he stands: the dark under his feet, and the long shadow the two fires throw behind him
+        ys,xs=np.nonzero(fig[0][1]);fy,fx=ys.max(),xs[ys>ys.max()-14].mean();Y,X=np.mgrid[0:H,0:W].astype(float)
+        u=(Y-fy+5)/60.;w=15+16*u;cx=fx-26*u;sh=np.clip(1-np.abs(X-cx)/w,0,1)*np.clip(u*6+.6,0,1)*np.clip(1.25-u,0,1);el=np.clip(1.25-np.hypot((X-fx)/34,(Y-fy+4)/9),0,1)
+        s0=s.copy();s=s*(1-.50*np.clip(sh*1.6,0,1)-.35*np.clip(el*1.5,0,1)*(1-np.clip(sh*1.6,0,1)))[...,None]
+        s=grass(s,B,n,rng)
+        # blades in front of his boots
+        r2=np.random.default_rng(77);front=np.zeros((H,W,3));fm=np.zeros((H,W),bool)
+        for k in range(76):
+            x=fx+r2.normal(0,30);yb=fy+r2.uniform(-5,9);hh=r2.uniform(7,21);ln=r2.normal(0,.30)*hh;yb=min(yb,H+6);c=s0[min(H-1,int(yb)-1),int(np.clip(x,0,W-1))]*(.62 if abs(x-fx)<20 else .85);dry=r2.random()<.22;b=r2.uniform(.8,1.25)
+            for i in range(int(hh)+1):
+                qh=i/hh;yy_=int(yb-i);xc=x+ln*qh*qh;wd=2 if qh<.45 else 1
+                m=np.array([.62,.70,.60])*(1-qh)+np.array([1.55,1.50,1.10])*qh
+                if dry:m=m*np.array([1.30,1.08,.80])
+                for xi in range(int(xc),int(xc)+wd):
+                    if 0<=yy_<H and 0<=xi<W:front[yy_,xi]=np.clip(c*m*b+qh*8,0,235);fm[yy_,xi]=True
+        fig=[(np.where(fm[...,None],front,f),g|fm) for f,g in fig]
+    else:s=grass(s,B,n,rng)
     return s,a|(B[...,15]>.5),S,fig,B,hz
 if __name__=='__main__':
     n,ss=sys.argv[1],int(sys.argv[2])
     if ss:shoot(n,ss)
     s,a,S,fig,B,hz=compose(n);print('horizon',hz);ga=np.any(s!=0,axis=-1)&(a|(np.arange(H)[:,None]>0));full=np.where(a[...,None],s,S)
-    if fig:full=np.where(fig[1][...,None],fig[0],full)
+    if fig:full=np.where(fig[0][1][...,None],fig[0][0],full)
     Image.fromarray(quant(full)).save(f'out/{n}_t.png')
