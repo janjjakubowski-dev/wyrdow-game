@@ -1677,6 +1677,7 @@ Object.assign(GameScene.prototype, {
       crowdNodes = { noise, droneA, droneB, ctx };
     } catch (e) { /* audio failed silently */ }
 
+    try { music.prepare('theme_awakening'); } catch (e) {}
     // ── Wisp dim+fade over 3s, starting at 12s ──────────────────────
     this.time.delayedCall(12000, () => {
       if (this._wispGfx) {

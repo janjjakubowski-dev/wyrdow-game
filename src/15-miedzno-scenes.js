@@ -89,7 +89,7 @@ Object.assign(GameScene.prototype, {
     this._cutsceneActive = true;
     const m = gameState.miedznoState, painted = this._paintedTown;
     this.interactPrompt.setVisible(false);
-    try { music.duckAllExcept('__eye__', 0.10, 2500); } catch (e) {}
+    try { music.duckAllExcept('__eye__', 0.10, 2500); music.prepare('theme_awakening'); } catch (e) {}
     const eye = painted ? this._facePoint(-1.75, 2.57, 4.57) : this._cartToWorld(18, 4.4);
     // The light goes, whatever the hour; the traveller steps to the lid
     if (painted) this._run(this._townNight(), 1, 2600, (v) => { this._nightHeld = v; });
@@ -229,6 +229,7 @@ Object.assign(GameScene.prototype, {
   },
   async playDeparture() {
     this._cutsceneActive = true;
+    try { music.prepare('theme_awakening'); } catch (e) {}   // for the card at the end
     this.interactPrompt.setVisible(false);
     try { sfx.stopLoop('footsteps_dirt', 200); sfx.stopLoop('footsteps_grass', 200); } catch (e) {}
     const stand = (id, x, y) => new Promise((done) => {

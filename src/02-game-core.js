@@ -24,6 +24,8 @@ class GameScene extends Phaser.Scene {
   }
   // ── CREATE ────────────────────────────────────────────────────────
   create() {
+    this._holdUp = backstage.holdUp(this);   // the pictures are still on their way
+    if (this._holdUp) return;
     // Phase B world loader seam: interiors are small TownDefinitions
     // with their own compact build/update path (LBA mandate)
     this.town = activeTown();
@@ -268,6 +270,7 @@ class GameScene extends Phaser.Scene {
   }
   // ── GAME LOOP ─────────────────────────────────────────────────────
   update(time, delta) {
+    if (this._holdUp) return;
     // Interiors run their own compact loop — none of the village systems
     if (this.town && this.town.isInterior) { this.updateInterior(time, delta); return; }
     this.animTime = time;

@@ -1284,6 +1284,7 @@ Object.assign(GameScene.prototype, {
       // Awakening theme — Play 4: after the comfort vision concludes
       if (gameState.ritualState.wisp_choice === 'comfort'
           && typeof music !== 'undefined') {
+        music.prepare('theme_awakening');
         setTimeout(() => music.playComfortAwakening(), 4000);
       }
       if (!gameState.regencyFired.wisp_choice) {

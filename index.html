@@ -2121,6 +2121,74 @@ const ambientAudio = new AmbientAudio();
 // gesture by deferring playback until music.unlock() is called).
 // Add 'miedzno_theme' here once assets/music/miedzno_theme.mp3 exists
 const TOWN_TRACKS_READY = [];
+// One recording. To the rest of the manager it behaves like a Phaser sound
+// that is always there; in truth it may still be on its way, or packed up
+// again. Asked to play before it has arrived, it starts as soon as it has,
+// and comes in softly.
+class MusicTrack {
+  constructor(owner, key) {
+    this.owner = owner; this.key = key;
+    this.bytes = null; this.real = null; this._on = false; this._loop = false;
+    this._vol = 0; this._rate = 1; this._in = 1; this.idleSince = 0; this._fetching = null; this._unpacking = null;
+  }
+  get isPlaying() { return this._on; }
+  get volume() { return this._vol; }
+  get loop() { return this._loop; }
+  set loop(v) { this._loop = v; if (this.real) this.real.setLoop(v); }
+  setVolume(v) { this._vol = v; if (this.real) this.real.setVolume(v * this._in); return this; }
+  setRate(r) { this._rate = r; if (this.real) this.real.setRate(r); return this; }
+  play() {
+    this._on = true;
+    if (this.real) { this._in = 1; this._go(); return; }
+    this._asked = performance.now();
+    this._in = 0;
+    this.unpack();
+  }
+  stop() { this._on = false; this.idleSince = performance.now(); if (this.real) this.real.stop(); }
+  _go() {
+    const r = this.real;
+    r.setVolume(this._vol * this._in); r.setRate(this._rate); r.setLoop(this._loop);
+    r.play();
+    this.late = this._asked ? Math.round(performance.now() - this._asked) : 0; this._asked = 0;
+    if (this._in < 1) {
+      const t0 = performance.now(), t = setInterval(() => {
+        this._in = Math.min(1, (performance.now() - t0) / 1200);
+        if (this.real) this.real.setVolume(this._vol * this._in);
+        if (this._in === 1 || !this.real) clearInterval(t);
+      }, 30);
+    }
+  }
+  // From the internet into memory, still packed (half a megabyte to five)
+  fetch() {
+    return this._fetching || (this._fetching = fetchPatiently('assets/music/' + (this.owner.files[this.key] || this.key) + '.mp3')
+      .then((b) => { this.bytes = b; }, (e) => { this._fetching = null; console.warn('[music]', e.message); throw e; }));
+  }
+  // Ready to play: 21 MB for every minute, so only what is needed soon
+  unpack() {
+    if (this.real || this._unpacking) return;
+    const game = this.owner.game;
+    if (!game || !game.sound.context) return;
+    this._unpacking = this.fetch()
+      .then(() => unpackAudio(game.sound.context, this.bytes.slice(0)))
+      .then((buffer) => { game.cache.audio.add(this.key, buffer); this.adopt(game); })
+      .catch(() => {})
+      .then(() => { this._unpacking = null; });
+  }
+  adopt(game) {
+    if (this.real || !game.cache.audio.exists(this.key)) return;
+    this.real = game.sound.add(this.key, { volume: 0, loop: false });
+    this.real.on('complete', () => { this._on = false; this.idleSince = performance.now(); });
+    this.idleSince = performance.now();
+    if (this._on) this._go();
+  }
+  packUp() {
+    const game = this.owner.game, r = this.real;
+    this.real = null;
+    game.sound.remove(r);
+    game.cache.audio.remove(this.key);
+  }
+}
+
 class MusicManager {
   constructor() {
     this.scene = null;            // last scene that registered the manager
@@ -2146,39 +2214,81 @@ class MusicManager {
     this._awakeningPlays = 0;
     // Pending plays queued before the manager is unlocked
     this._queue = [];
+    // Two recordings are much longer than the scenes they belong to. Only
+    // their opening is ever heard, so only the opening is shipped.
+    this.files = { vision_theme: 'vision_theme_opening', poludnica_theme: 'poludnica_theme_opening' };
+    this._soon = {};   // key → until when it may be needed at any moment
   }
 
-  // Called by each scene's preload — keys cached on the global Phaser cache
-  // are shared between scenes, so loading once in OpeningScene is enough.
+  // Every recording the game owns, in the order a new player needs them
+  _all() {
+    return ['wyrdow_ambient', 'theme_awakening', 'vision_theme', 'poludnica_theme',
+      'baba_elzbieta_theme', 'crossroads_quest', ...TOWN_TRACKS_READY];
+    // NOTE: brel_theme.mp3 is not yet generated. The Wellness Officer scene
+    // uses the procedural cold-piano fallback. When the track is created,
+    // drop it in assets/music/ and add 'brel_theme' here.
+  }
+
+  // Only for browsers without Web Audio, which load everything beforehand.
+  // All others fetch the music in the background (fetchAhead).
   preload(scene) {
-    const base = 'assets/music/';
-    const files = [
-      'wyrdow_ambient',
-      'theme_awakening',
-      'baba_elzbieta_theme',
-      'crossroads_quest',
-      'vision_theme',
-      'poludnica_theme',
-      ...TOWN_TRACKS_READY,
-    ];
-    for (const f of files) {
-      try { scene.load.audio(f, base + f + '.mp3'); } catch (e) {}
+    if (scene.sound.context) return;
+    for (const f of this._all()) {
+      try { scene.load.audio(f, 'assets/music/' + (this.files[f] || f) + '.mp3'); } catch (e) {}
     }
-    // NOTE: brel_theme.mp3 is not yet generated. The Wellness Officer
-    // scene uses the procedural cold-piano fallback. When the track is
-    // created, drop it in assets/music/ and add 'brel_theme' to `files`.
+  }
+
+  // The village tune at once, the rest one after the other
+  async fetchAhead() {
+    const all = this._all();
+    this._keepHouse();
+    this._house = setInterval(() => this._keepHouse(), 1000);
+    for (const k of all) { await this._track(k).fetch().catch(() => {}); this._keepHouse(); }
+  }
+  _track(key) { return this.sounds[key] || (this.sounds[key] = new MusicTrack(this, key)); }
+
+  // Something will want this recording within the next minutes
+  prepare(key, ms = 90000) { this._soon[key] = performance.now() + ms; this._keepHouse(); }
+
+  // Which recordings must be ready to start this very moment
+  _needed() {
+    const need = new Set([this._bedNow || 'wyrdow_ambient']), now = performance.now(), g = gameState;
+    for (const k of Object.keys(this._soon)) if (this._soon[k] > now) need.add(k);
+    const sm = this.game.scene;
+    if (sm.isActive('TravelScene')) return null;                 // between towns nothing changes
+    if (!sm.isActive('GameScene')) { need.add('theme_awakening'); return need; }
+    if (townKeyOf() !== 'wyrdow') return need;
+    const s = sm.getScene('GameScene');
+    const nearBaba = g.currentTown !== 'wyrdow'
+      || Math.hypot(s.playerCartX - BABA.cartX, s.playerCartY - BABA.cartY) < 7;
+    const ending = g.knotsPlaced >= 5 && !g.act1Complete;
+    if (nearBaba || ending) need.add('baba_elzbieta_theme');
+    if (!g.questComplete && (g.knotsGiven || nearBaba)) { need.add('crossroads_quest'); need.add('vision_theme'); }
+    if (g.knotsPlaced >= 3 && !g.questComplete) need.add('poludnica_theme');
+    if (ending) need.add('theme_awakening');
+    return need;
+  }
+  // Unpacks what is needed, one at a time; packs up what has been silent
+  _keepHouse() {
+    try {
+      const need = this._needed(); if (!need) return;
+      const now = performance.now();
+      let busy = Object.values(this.sounds).some((t) => t._unpacking);
+      for (const k of need) {
+        const t = this.sounds[k];
+        if (t && !t.real && t.bytes && !busy) { t.unpack(); busy = true; }
+      }
+      for (const t of Object.values(this.sounds)) {
+        if (t.real && !t._on && !need.has(t.key) && now - t.idleSince > 20000) t.packUp();
+      }
+    } catch (e) { console.warn('[music]', e.message); }
   }
 
   // Bind to the active scene and instantiate sound objects from cache.
   bind(scene) {
     this.scene = scene;
-    for (const key of Object.keys(this.baseVolumes)) {
-      if (!this.sounds[key] && scene.cache.audio.exists(key)) {
-        try {
-          this.sounds[key] = scene.sound.add(key, { volume: 0, loop: false });
-        } catch (e) {}
-      }
-    }
+    this.game = scene.game;
+    for (const key of this._all()) this._track(key).adopt(scene.game);
   }
 
   // ── master volume / mute ────────────────────────────────────────
@@ -2233,6 +2343,12 @@ class MusicManager {
       try { s.setVolume(0); s.play(); } catch (e) {}
     }
     return s;
+  }
+  // From the first note, even if the same recording is still running
+  _startAfresh(key) {
+    const s = this.sounds[key];
+    if (s && s.isPlaying) s.stop();
+    return this._start(key, { loop: false });
   }
   _stopAfterFade(key, ms) {
     const s = this.sounds[key]; if (!s) return;
@@ -2444,6 +2560,7 @@ class MusicManager {
         return;
       }
       this._tweenTo('poludnica_theme', 0.90, 2000);
+      this.prepare('theme_awakening');
       // SACRED MOMENT — everything else ducks to 10% over 2s (ceremonial)
       this.duckAllExcept('poludnica_theme', 0.10, 2000);
       setTimeout(() => {
@@ -2458,7 +2575,7 @@ class MusicManager {
   // with the village tune out of its way. Used after Południca.
   playAwakeningPhrase(volume = 0.50) {
     this._gated(() => {
-      const s = this._start('theme_awakening', { loop: false });
+      const s = this._startAfresh('theme_awakening');
       if (!s) return;
       this._tweenTo('theme_awakening', volume, 500);
       this.duckAllExcept('theme_awakening', 0.15, 2000);
@@ -2474,6 +2591,7 @@ class MusicManager {
   beginOfficerScene() {
     this._gated(() => {
       this.duckAllExcept('officer_scene', 0.12, 5000);
+      this.prepare('theme_awakening', 300000);
       for (const k of ['theme_awakening', 'poludnica_theme', 'crossroads_quest']) {
         const s = this.sounds[k];
         if (s && s.isPlaying) this._stopAfterFade(k, 4000);
@@ -2483,7 +2601,7 @@ class MusicManager {
   // The title card: complete silence, then the melody alone.
   playTitleCardPhrase() {
     this._gated(() => {
-      const s = this._start('theme_awakening', { loop: false });
+      const s = this._startAfresh('theme_awakening');
       if (!s) return;
       this._tweenTo('theme_awakening', 0.45, 500);
       this.restoreAll('officer_scene', 500);
@@ -2512,7 +2630,7 @@ const music = new MusicManager();
 window.music = music;
 
 // ═══════════════════════════════════════════════════════════════════════
-//  SFX MANAGER — 18 one-shot / looped .wav files
+//  SFX MANAGER — 18 one-shot / looped recordings (.flac)
 //  Layered on top of existing procedural audio (does not replace
 //  ambientAudio drones, the chimney crackle, the bell tone, etc. — it
 //  simply adds sampled sounds for specific triggers).
@@ -2549,10 +2667,11 @@ class SfxManager {
     this._keys = Object.keys(this.base);
   }
   preload(scene) {
+    if (scene.sound.context) return;        // they come in the background, see fetchAhead
     for (const key of this._keys) {
       try {
         if (!scene.cache.audio.exists(key)) {
-          scene.load.audio(key, 'assets/audio/sfx/' + key + '.wav');
+          scene.load.audio(key, 'assets/audio/sfx/' + key + '.flac');
         }
       } catch (e) {}
     }
@@ -2563,8 +2682,23 @@ class SfxManager {
       }
     });
   }
+  // The first words and steps come before the rare moments
+  async fetchAhead() {
+    const game = this.scene.game, first = ['dialogue_open', 'dialogue_advance', 'choice_select', 'footsteps_dirt', 'footsteps_grass', 'crow_caw'];
+    await fewAtATime([...first, ...this._keys.filter((k) => !first.includes(k))], 4, async (key) => {
+      try {
+        const buffer = await unpackAudio(game.sound.context, await fetchPatiently('assets/audio/sfx/' + key + '.flac'));
+        game.cache.audio.add(key, buffer);
+        this._adopt();
+      } catch (e) { console.warn('[sfx] failed to load', key); }
+    });
+  }
   bind(scene) {
     this.scene = scene;
+    this._adopt();
+  }
+  _adopt() {
+    const scene = this.scene;
     for (const key of this._keys) {
       try {
         if (scene.cache.audio.exists(key) && !this.sounds[key]) {
@@ -2692,6 +2826,8 @@ class GameScene extends Phaser.Scene {
   }
   // ── CREATE ────────────────────────────────────────────────────────
   create() {
+    this._holdUp = backstage.holdUp(this);   // the pictures are still on their way
+    if (this._holdUp) return;
     // Phase B world loader seam: interiors are small TownDefinitions
     // with their own compact build/update path (LBA mandate)
     this.town = activeTown();
@@ -2936,6 +3072,7 @@ class GameScene extends Phaser.Scene {
   }
   // ── GAME LOOP ─────────────────────────────────────────────────────
   update(time, delta) {
+    if (this._holdUp) return;
     // Interiors run their own compact loop — none of the village systems
     if (this.town && this.town.isInterior) { this.updateInterior(time, delta); return; }
     this.animTime = time;
@@ -6995,6 +7132,7 @@ Object.assign(GameScene.prototype, {
       crowdNodes = { noise, droneA, droneB, ctx };
     } catch (e) { /* audio failed silently */ }
 
+    try { music.prepare('theme_awakening'); } catch (e) {}
     // ── Wisp dim+fade over 3s, starting at 12s ──────────────────────
     this.time.delayedCall(12000, () => {
       if (this._wispGfx) {
@@ -8403,6 +8541,7 @@ Object.assign(GameScene.prototype, {
       // Awakening theme — Play 4: after the comfort vision concludes
       if (gameState.ritualState.wisp_choice === 'comfort'
           && typeof music !== 'undefined') {
+        music.prepare('theme_awakening');
         setTimeout(() => music.playComfortAwakening(), 4000);
       }
       if (!gameState.regencyFired.wisp_choice) {
@@ -14729,7 +14868,7 @@ Object.assign(GameScene.prototype, {
     this._cutsceneActive = true;
     const m = gameState.miedznoState, painted = this._paintedTown;
     this.interactPrompt.setVisible(false);
-    try { music.duckAllExcept('__eye__', 0.10, 2500); } catch (e) {}
+    try { music.duckAllExcept('__eye__', 0.10, 2500); music.prepare('theme_awakening'); } catch (e) {}
     const eye = painted ? this._facePoint(-1.75, 2.57, 4.57) : this._cartToWorld(18, 4.4);
     // The light goes, whatever the hour; the traveller steps to the lid
     if (painted) this._run(this._townNight(), 1, 2600, (v) => { this._nightHeld = v; });
@@ -14869,6 +15008,7 @@ Object.assign(GameScene.prototype, {
   },
   async playDeparture() {
     this._cutsceneActive = true;
+    try { music.prepare('theme_awakening'); } catch (e) {}   // for the card at the end
     this.interactPrompt.setVisible(false);
     try { sfx.stopLoop('footsteps_dirt', 200); sfx.stopLoop('footsteps_grass', 200); } catch (e) {}
     const stand = (id, x, y) => new Promise((done) => {
@@ -15806,47 +15946,20 @@ class MainMenuScene extends Phaser.Scene {
   constructor() { super('MainMenuScene'); }
 
   preload() {
-    // ── Loading screen — the music files are the heavy part of the
-    // first visit, so show a folk-styled progress thread while they load.
-    const W = this.cameras.main.width, H = this.cameras.main.height;
-    const cx = W / 2, cy = H / 2;
-    const barW = Math.min(W * 0.5, 420);
-    const loadTitle = this.add.text(cx, cy - 46, 'W Y R D Ó W', {
-      fontFamily: 'Georgia, serif', fontSize: '28px', color: '#c8922a',
-    }).setOrigin(0.5).setResolution(window.devicePixelRatio || 1);
-    const loadLabel = this.add.text(cx, cy + 34, 'spooling the thread…', {
-      fontFamily: 'Georgia, serif', fontSize: '13px', fontStyle: 'italic', color: '#8a7a5a',
-    }).setOrigin(0.5).setResolution(window.devicePixelRatio || 1);
-    const track = this.add.graphics();
-    track.fillStyle(0x2a1f14, 1);
-    track.fillRect(cx - barW / 2, cy - 2, barW, 4);
-    const fill = this.add.graphics();
-    const knot = this.add.graphics(); // little diamond travelling the thread
-    this.load.on('progress', (p) => {
-      fill.clear();
-      fill.fillStyle(0xc8922a, 1);
-      fill.fillRect(cx - barW / 2, cy - 2, barW * p, 4);
-      knot.clear();
-      const kx = cx - barW / 2 + barW * p;
-      knot.fillStyle(0xffd97a, 1);
-      knot.fillTriangle(kx, cy - 7, kx + 6, cy, kx, cy + 7);
-      knot.fillTriangle(kx, cy - 7, kx - 6, cy, kx, cy + 7);
-    });
-    this.load.on('complete', () => {
-      [loadTitle, loadLabel, track, fill, knot].forEach(o => {
-        this.tweens.add({ targets: o, alpha: 0, duration: 400, onComplete: () => o.destroy() });
-      });
-    });
+    // Only the title's own pictures. The rest arrives behind the curtain
+    // while the player is already looking at it (24-background-loading.js)
+    const thread = threadScreen(this);
+    this.load.on('progress', (p) => thread.progress(p));
+    this.load.on('complete', () => thread.done());
     music.preload(this);
     sfx.preload(this);
-    preloadPaint(this);
     preloadOpening(this);
-    preloadVisions(this);
   }
 
   create() {
     music.bind(this);
     sfx.bind(this);
+    backstage.begin(this.game);
     const cam = this.cameras.main;
     const W = cam.width, H = cam.height;
     cam.setBackgroundColor(0x0d0818);
@@ -16078,7 +16191,7 @@ class MainMenuScene extends Phaser.Scene {
   _fadeAudioOut(ms = 3000) {
     music._gated(() => {
       music._tweenTo('wyrdow_ambient', 0, ms);
-      music._tweenTo('theme_awakening', 0, ms);
+      music._stopAfterFade('theme_awakening', ms);   // so that the opening hears it from its first note
     });
   }
 
@@ -16612,6 +16725,137 @@ function drawSmoke(g, sources, delta, tint) {
     }
   }
 }
+// ═══════════════════════════════════════════════════════
+// BEHIND THE CURTAIN — what arrives while the title is already on screen
+// ═══════════════════════════════════════════════════════
+// The title needs half a megabyte. Everything else used to be loaded before
+// it, twenty seconds on an ordinary line. Now it comes in the background:
+// the pictures first (the village cannot open without them), then the sound
+// effects, then the music in the order it will be needed.
+
+// The folk loading thread: a line that fills, with a knot travelling on it
+function threadScreen(scene, label = 'spooling the thread…') {
+  const W = scene.cameras.main.width, H = scene.cameras.main.height, cx = W / 2, cy = H / 2;
+  const barW = Math.min(W * 0.5, 420), dpr = window.devicePixelRatio || 1;
+  const title = scene.add.text(cx, cy - 46, 'W Y R D Ó W', {
+    fontFamily: 'Georgia, serif', fontSize: '28px', color: '#c8922a',
+  }).setOrigin(0.5).setResolution(dpr);
+  const note = scene.add.text(cx, cy + 34, label, {
+    fontFamily: 'Georgia, serif', fontSize: '13px', fontStyle: 'italic', color: '#8a7a5a',
+  }).setOrigin(0.5).setResolution(dpr);
+  const track = scene.add.graphics();
+  track.fillStyle(0x2a1f14, 1);
+  track.fillRect(cx - barW / 2, cy - 2, barW, 4);
+  const fill = scene.add.graphics(), knot = scene.add.graphics();
+  return {
+    progress(p) {
+      fill.clear();
+      fill.fillStyle(0xc8922a, 1);
+      fill.fillRect(cx - barW / 2, cy - 2, barW * p, 4);
+      knot.clear();
+      const kx = cx - barW / 2 + barW * p;
+      knot.fillStyle(0xffd97a, 1);
+      knot.fillTriangle(kx, cy - 7, kx + 6, cy, kx, cy + 7);
+      knot.fillTriangle(kx, cy - 7, kx - 6, cy, kx, cy + 7);
+    },
+    done() {
+      [title, note, track, fill, knot].forEach((o) => {
+        scene.tweens.add({ targets: o, alpha: 0, duration: 400, onComplete: () => o.destroy() });
+      });
+    },
+  };
+}
+
+// Fetch with patience: a dropped line is tried again twice
+async function fetchPatiently(url, tries = 3) {
+  for (let i = 1; ; i++) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(r.status + ' ' + url);
+      return await r.arrayBuffer();
+    } catch (e) {
+      if (i >= tries) throw e;
+      await new Promise((k) => setTimeout(k, 1200 * i));
+    }
+  }
+}
+// Unpack a recording (older Safari only knows the two callbacks)
+function unpackAudio(ctx, bytes) {
+  return new Promise((ok, no) => {
+    const p = ctx.decodeAudioData(bytes, ok, no);
+    if (p && p.catch) p.catch(no);
+  });
+}
+// Work through a list, a few at a time
+async function fewAtATime(list, n, work) {
+  const rest = list.slice();
+  await Promise.all(Array.from({ length: n }, async () => { while (rest.length) await work(rest.shift()); }));
+}
+
+const backstage = {
+  started: false, picturesReady: false, done: 0, total: 0, _waiting: [],
+
+  begin(game) {
+    if (this.started) return;
+    this.started = true;
+    this.game = game;
+    // The lists stay where the pictures are described; here they are only noted
+    const list = [], textures = game.textures, cache = game.cache;
+    const note = { textures, cache, load: {
+      image: (key, url) => list.push({ key, url }),
+      spritesheet: (key, url, frame) => list.push({ key, url, frame }),
+      json: (key, url) => list.push({ key, url, json: true }),
+    } };
+    preloadPaint(note);
+    preloadVisions(note);
+    this.total = list.length;
+    const tune = game.sound.context ? music.fetchAhead() : null;
+    fewAtATime(list, 5, (f) => this._picture(f)).then(() => {
+      this.picturesReady = true;
+      const w = this._waiting.splice(0);
+      w.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
+      if (tune) music._track('wyrdow_ambient').fetch().catch(() => {}).then(() => sfx.fetchAhead());
+    });
+  },
+
+  async _picture(f) {
+    const { textures, cache } = this.game;
+    for (let i = 1; i <= 3; i++) {
+      try {
+        if (f.json) {
+          const r = await fetch(f.url);
+          if (!r.ok) throw new Error(r.status + ' ' + f.url);
+          cache.json.add(f.key, await r.json());
+        } else {
+          const im = await new Promise((ok, no) => {
+            const p = new Image();
+            p.onload = () => ok(p); p.onerror = () => no(new Error('picture ' + f.url)); p.src = f.url;
+          });
+          if (!textures.exists(f.key)) {
+            if (f.frame) textures.addSpriteSheet(f.key, im, f.frame); else textures.addImage(f.key, im);
+          }
+        }
+        break;
+      } catch (e) {
+        if (i === 3) console.warn('[pictures] gave up on', f.url);   // the game falls back to its older drawing
+        else await new Promise((k) => setTimeout(k, 1200 * i));
+      }
+    }
+    this.done++;
+  },
+
+  // For a scene that cannot open yet: shows the thread, then starts it again.
+  // Returns true if the scene has to wait.
+  holdUp(scene) {
+    if (this.picturesReady) return false;
+    this.begin(scene.game);
+    const thread = threadScreen(scene), data = scene.sys.settings.data;
+    const tick = scene.time.addEvent({ delay: 80, loop: true, callback: () => thread.progress(this.total ? this.done / this.total : 0) });
+    this._waiting.push(() => { tick.remove(); if (scene.sys.isActive()) scene.scene.restart(data); });
+    return true;
+  },
+};
+window.backstage = backstage;
 const config = {
   type: Phaser.AUTO,
   width: window.innerWidth,

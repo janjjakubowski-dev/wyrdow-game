@@ -6,6 +6,12 @@
 
 ## Where we are
 
+> **1 January 2027.** Acts 1 and 2 are playable from start to end and live. Since July:
+> both towns, all people, the title, the opening, the visions, Południca and the journal
+> are repainted; villagers live their day; Act 2 has an ending. Phase C is open in two
+> points: music for Miedźno (C7) and patrols with papers (C8, in work). Next: three to
+> five human playtesters (A1). The text below is the state of 5 July 2026.
+
 **Act 1 (Wyrdów) is feature-complete and deployed.** Full quest chain (5 knots → 5 visions →
 Południca → Codex fragment → Brel scene → title card), 15-entry Memory Journal, 5 hidden
 rituals, invisible Regency Attention with diegetic tells, 18 SFX + priority-ducked music,
@@ -105,7 +111,7 @@ rhythm-lite knock, the boy = Mendel).
 | C4 | Fragment 2 quest line | ✅ Three strokes → the climb → the eye → names-as-recipe. Rituals/visions beyond the knock: ⬜ |
 | C5 | Interiors: The Ladder (rest/time-skip), Lamp House, Requisition Office | ✅ Shipped |
 | C6 | Wyrdów return content (Baba reacts to fragment 2, braid thread) | ✅ The names said aloud; The Waiting Braid (six knots, one smooth) |
-| C7 | Miedźno music (Suno) + SFX; woodcut portraits for the cast | ⬜ |
+| C7 | Miedźno music (Suno) + SFX; woodcut portraits for the cast | Portraits ✅; music ⬜ (waits for the Suno track) |
 | C8 | Patrols/permit enforcement + caught→Records-Office loop | ⬜ |
 | C9 | Full multi-agent audit + human playtest of the Miedźno arc | ⬜ |
 

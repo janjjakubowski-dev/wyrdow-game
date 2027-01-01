@@ -2,47 +2,20 @@ class MainMenuScene extends Phaser.Scene {
   constructor() { super('MainMenuScene'); }
 
   preload() {
-    // ── Loading screen — the music files are the heavy part of the
-    // first visit, so show a folk-styled progress thread while they load.
-    const W = this.cameras.main.width, H = this.cameras.main.height;
-    const cx = W / 2, cy = H / 2;
-    const barW = Math.min(W * 0.5, 420);
-    const loadTitle = this.add.text(cx, cy - 46, 'W Y R D Ó W', {
-      fontFamily: 'Georgia, serif', fontSize: '28px', color: '#c8922a',
-    }).setOrigin(0.5).setResolution(window.devicePixelRatio || 1);
-    const loadLabel = this.add.text(cx, cy + 34, 'spooling the thread…', {
-      fontFamily: 'Georgia, serif', fontSize: '13px', fontStyle: 'italic', color: '#8a7a5a',
-    }).setOrigin(0.5).setResolution(window.devicePixelRatio || 1);
-    const track = this.add.graphics();
-    track.fillStyle(0x2a1f14, 1);
-    track.fillRect(cx - barW / 2, cy - 2, barW, 4);
-    const fill = this.add.graphics();
-    const knot = this.add.graphics(); // little diamond travelling the thread
-    this.load.on('progress', (p) => {
-      fill.clear();
-      fill.fillStyle(0xc8922a, 1);
-      fill.fillRect(cx - barW / 2, cy - 2, barW * p, 4);
-      knot.clear();
-      const kx = cx - barW / 2 + barW * p;
-      knot.fillStyle(0xffd97a, 1);
-      knot.fillTriangle(kx, cy - 7, kx + 6, cy, kx, cy + 7);
-      knot.fillTriangle(kx, cy - 7, kx - 6, cy, kx, cy + 7);
-    });
-    this.load.on('complete', () => {
-      [loadTitle, loadLabel, track, fill, knot].forEach(o => {
-        this.tweens.add({ targets: o, alpha: 0, duration: 400, onComplete: () => o.destroy() });
-      });
-    });
+    // Only the title's own pictures. The rest arrives behind the curtain
+    // while the player is already looking at it (24-background-loading.js)
+    const thread = threadScreen(this);
+    this.load.on('progress', (p) => thread.progress(p));
+    this.load.on('complete', () => thread.done());
     music.preload(this);
     sfx.preload(this);
-    preloadPaint(this);
     preloadOpening(this);
-    preloadVisions(this);
   }
 
   create() {
     music.bind(this);
     sfx.bind(this);
+    backstage.begin(this.game);
     const cam = this.cameras.main;
     const W = cam.width, H = cam.height;
     cam.setBackgroundColor(0x0d0818);
@@ -274,7 +247,7 @@ class MainMenuScene extends Phaser.Scene {
   _fadeAudioOut(ms = 3000) {
     music._gated(() => {
       music._tweenTo('wyrdow_ambient', 0, ms);
-      music._tweenTo('theme_awakening', 0, ms);
+      music._stopAfterFade('theme_awakening', ms);   // so that the opening hears it from its first note
     });
   }
 
